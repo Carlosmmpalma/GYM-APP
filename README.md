@@ -8120,6 +8120,13 @@ durante essa hora. Não há lá dados de saúde.
 Provado em `firebase/tests/deactivated-staff.test.ts`, com um token obtido
 antes de a conta ser desligada.
 
+### As fichas das lojas
+
+O texto vive em [`store/ficha.md`](store/ficha.md): muda-se lá primeiro, para
+a Play Store e a App Store não divergirem. As imagens em `store/play` e
+`store/apple` são ecrãs da 1.0.5 com dados de demonstração, com um título por
+cima. As duas primeiras da Play eram fotografias do WhatsApp do ecrã de login.
+
 ### O que NÃO está resolvido nem verificado
 
 * **A primeira vez que cada pessoa abre um vídeo** continua dependente
