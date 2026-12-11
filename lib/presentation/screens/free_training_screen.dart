@@ -12,6 +12,7 @@ import '../../domain/entities/free_training_slot.dart';
 import '../../application/providers/plan_providers.dart';
 import '../widgets/design_system.dart';
 import '../widgets/period_navigator.dart';
+import '../../core/utils/text_format.dart';
 
 final _dayFormat = DateFormat('EEE, d MMM', 'pt_PT');
 final _timeFormat = DateFormat('HH:mm', 'pt_PT');
@@ -136,8 +137,27 @@ class _SlotsList extends ConsumerWidget {
           );
         }
 
+        // O que já passou sai da frente: à quinta-feira, para reservar a
+        // noite, passavam-se à frente todos os blocos desde segunda. Fica
+        // o que a pessoa tinha reservado.
+        final mine = ref.watch(myFreeTrainingSlotIdsProvider);
+        final now = DateTime.now();
+        final visible = slots
+            .where((s) =>
+                !s.startAt.isBefore(now) ||
+                mine.contains('${s.weekId}/${s.id}'))
+            .toList();
+        if (visible.isEmpty) {
+          return const EmptyState(
+            icon: Icons.self_improvement_outlined,
+            title: 'Já passaram todos',
+            message: 'Os blocos desta semana já aconteceram. Usa a seta em '
+                'cima para ver a semana seguinte.',
+          );
+        }
+
         final byDay = <DateTime, List<FreeTrainingSlot>>{};
-        for (final slot in slots) {
+        for (final slot in visible) {
           final day =
               DateTime(slot.startAt.year, slot.startAt.month, slot.startAt.day);
           (byDay[day] ??= []).add(slot);
@@ -212,8 +232,10 @@ class _SlotTileState extends ConsumerState<_SlotTile> {
           hasPassed
               ? (isBooked ? 'Já passou · tinhas reservado' : 'Já passou')
               : isBooked
-                  ? '${slot.availableSlots} vaga(s) restante(s) · já reservaste'
-                  : '${slot.availableSlots} vaga(s) restante(s)',
+                  ? 'Já reservaste'
+                  : slot.isFull
+                      ? 'Sem vagas'
+                      : plural(slot.availableSlots, 'vaga', 'vagas'),
         ),
         trailing: _busy
             ? const SizedBox(
@@ -221,14 +243,12 @@ class _SlotTileState extends ConsumerState<_SlotTile> {
                 height: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : hasPassed
+            // Cheio: a linha já o diz, não é preciso um botão morto.
+            : hasPassed || (slot.isFull && !isBooked)
                 ? null
                 : FilledButton(
-                    onPressed:
-                        isBooked ? _cancel : (slot.isFull ? null : _book),
-                    child: Text(isBooked
-                        ? 'Cancelar'
-                        : (slot.isFull ? 'Sem vagas' : 'Reservar')),
+                    onPressed: isBooked ? _cancel : _book,
+                    child: Text(isBooked ? 'Cancelar' : 'Reservar'),
                   ),
       ),
     );
@@ -251,10 +271,8 @@ class _SlotTileState extends ConsumerState<_SlotTile> {
       ref.invalidate(myBookingsProvider);
       _show('Reservado.');
     } catch (e) {
-      // As exceções de domínio (`NotEligibleForServiceException`,
-      // `UsageLimitReachedException`, …) já dizem o que aconteceu em
-      // português; só o que vem cru do Firebase precisa de tradução.
-      _show(describeFirebaseError(e) ?? '$e');
+      _show(userFacingError(e,
+          fallback: 'Não foi possível reservar. Tenta outra vez.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -272,11 +290,13 @@ class _SlotTileState extends ConsumerState<_SlotTile> {
       ref.invalidate(myBookingsProvider);
       _show(
         usageRefunded
-            ? 'Cancelado — utilização semanal devolvida.'
-            : 'Cancelado — fora da janela mínima, utilização não devolvida.',
+            ? 'Reserva cancelada.'
+            : 'Reserva cancelada. Foi em cima da hora, por isso conta para o '
+                'teu limite da semana.',
       );
     } catch (e) {
-      _show(describeFirebaseError(e) ?? '$e');
+      _show(userFacingError(e,
+          fallback: 'Não foi possível cancelar. Tenta outra vez.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

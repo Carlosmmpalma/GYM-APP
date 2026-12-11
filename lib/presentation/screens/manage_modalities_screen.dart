@@ -9,6 +9,7 @@ import '../../domain/entities/service.dart';
 import '../widgets/design_system.dart';
 import '../../repositories/catalogue_admin_repository.dart';
 import '../widgets/catalogue_delete.dart';
+import '../../core/utils/text_format.dart';
 
 /// Fase 6 (Domain Model v1 §8-9) — Ecrã Gestor: criar/ativar/desativar
 /// modalidades e escolher a que serviços cada uma se aplica. Mesmo
@@ -54,7 +55,7 @@ class ManageModalitiesScreen extends ConsumerWidget {
                 child: ListTile(
                   title: Text(modality.name),
                   subtitle: Text(
-                    '${modality.serviceIds.length} serviço(s)'
+                    '${plural(modality.serviceIds.length, 'serviço', 'serviços')}'
                     '${modality.active ? '' : ' · inativa'}',
                   ),
                   trailing: Row(
@@ -203,7 +204,7 @@ class ModalityDetailScreen extends ConsumerWidget {
               final active = services.where((s) => s.active).toList();
               if (active.isEmpty) {
                 return const Text(
-                  'Ainda não existe nenhum serviço ativo no tenant.',
+                  'Ainda não existe nenhum serviço ativo.',
                 );
               }
               return Column(

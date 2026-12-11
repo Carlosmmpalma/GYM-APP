@@ -112,6 +112,20 @@ firebase deploy --project=production --only firestore:rules,firestore:indexes
 firebase deploy --project=production --only storage
 ```
 
+O envio de emails (recuperação de password) precisa de um servidor SMTP.
+**Sem este segredo, o deploy das funções não passa.** O comando pede o
+valor, que não deve ir na linha de comandos nem no git:
+
+```bash
+firebase functions:secrets:set SMTP_URL --project=production
+```
+
+Formato: `smtps://utilizador:password@servidor:465`, com o `@` do
+utilizador escrito `%40`. Com o Gmail, a password é uma "palavra-passe de
+app" (Conta Google → Segurança), não a da conta. Se o utilizador do
+fornecedor não for um email, acrescenta `MAIL_FROM=estudio@dominio.pt` em
+`firebase/functions/.env`.
+
 ```bash
 firebase deploy --project=production --only functions
 ```
@@ -328,7 +342,7 @@ Nenhum destes bloqueia o lançamento, mas nenhum se resolve sozinho:
 
 | | Estado |
 |---|---|
-| **Recuperação de password self-service** | O Gestor já repõe a password de qualquer pessoa dentro da app (entrega-a em mão). O que falta é o aluno resolver isto sozinho às 23h de domingo — precisa de um fornecedor SMS/email |
+| **Fornecedor de email** | A recuperação de password já envia para o email da ficha; falta escolher quem envia (`SMTP_URL`, secção 2). É um subcontratante novo com contactos dos alunos: atualizar `legal/08-subcontratantes.md` |
 | **Pagamentos** | É registo manual do que foi pago, não cobrança. Decisão da Fase 9 |
 | **Lembretes de sessão** | O UC11 previa avisos antes da aula; só existem notificações de cancelamento |
 | **Multi-tenant a sério** | O `tenantId` é fixo por build. Com um segundo estúdio, isto precisa de resolução por subdomínio ou config remota |

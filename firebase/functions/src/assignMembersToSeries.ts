@@ -55,7 +55,7 @@ const inputSchema = z.object({
  * terceira semana estragar as duas primeiras.
  */
 export const assignMembersToSeries = onCall({ timeoutSeconds: 120 }, async (request) => {
-  const caller = requireManagerOrInstructor(request);
+  const caller = await requireManagerOrInstructor(request);
   const { seriesId, memberIds, isExtra } = parseInput(inputSchema, request.data);
 
   const firestore = getFirestore();

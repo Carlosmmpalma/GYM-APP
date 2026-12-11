@@ -193,43 +193,75 @@ class _Aulas extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                for (final entry in porDia[dia]!)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 52,
-                          child: Text(
-                            entry.startTime,
-                            style: const TextStyle(
-                              color: AppColors.red,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            entry.name,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        Text(
-                          '${entry.durationMinutes} min',
-                          style: const TextStyle(
-                            color: AppColors.dim,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                for (final aula in _porAula(porDia[dia]!)) _LinhaAula(aula),
               ],
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Um dia, com cada aula UMA vez e as horas todas ao lado.
+///
+/// Era uma linha por hora. Um estúdio que dá treino acompanhado das 7h às
+/// 20h mostrava "PT" treze vezes seguidas, cinco dias por semana: quem
+/// abria a app pela primeira vez passava por sessenta linhas iguais antes
+/// de chegar à morada.
+List<({String nome, int minutos, List<String> horas})> _porAula(
+    List<PublicScheduleEntry> entries) {
+  final grupos = <(String, int), List<String>>{};
+  for (final e in entries) {
+    grupos.putIfAbsent((e.name, e.durationMinutes), () => []).add(e.startTime);
+  }
+  return [
+    for (final MapEntry(:key, :value) in grupos.entries)
+      (nome: key.$1, minutos: key.$2, horas: value..sort()),
+  ];
+}
+
+class _LinhaAula extends StatelessWidget {
+  const _LinhaAula(this.aula);
+
+  final ({String nome, int minutos, List<String> horas}) aula;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(aula.nome, style: const TextStyle(fontSize: 12)),
+              ),
+              Text(
+                '${aula.minutos} min',
+                style: const TextStyle(color: AppColors.mute, fontSize: 11),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Wrap(
+            spacing: 10,
+            runSpacing: 2,
+            children: [
+              for (final hora in aula.horas)
+                Text(
+                  hora,
+                  style: const TextStyle(
+                    color: AppColors.red,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

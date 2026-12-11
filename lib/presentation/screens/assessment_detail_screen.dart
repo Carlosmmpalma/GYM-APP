@@ -10,6 +10,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/firebase_error_text.dart';
 import 'assessment_form_screen.dart';
 import '../widgets/catalogue_delete.dart';
+import '../../core/utils/load_format.dart';
+import '../../core/utils/text_format.dart';
 
 final _dateFormat = DateFormat('d MMM yyyy', 'pt_PT');
 
@@ -67,25 +69,29 @@ class AssessmentDetailScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           _section(context, 'Composição corporal', [
             _row('Idade', '${assessment.idade}'),
-            _row('Peso', '${assessment.peso} kg'),
-            _row('Altura', '${assessment.altura} m'),
-            _row('IMC', assessment.imc.toStringAsFixed(1)),
-            _row('% Massa Gorda', '${assessment.percentMassaGorda}%'),
-            _row('Massa Muscular', '${assessment.massaMuscular} kg'),
-            _row('Gordura Visceral', '${assessment.gorduraVisceral}'),
-            _row('Metabolismo Basal', '${assessment.metabolismoBasal} kcal'),
-            _row('% Água', '${assessment.percentAgua}%'),
-            _row('Idade Metabólica', '${assessment.idadeMetabolica}'),
+            _row('Peso', '${formatLoad(assessment.peso)} kg'),
+            _row('Altura', '${formatLoad(assessment.altura)} m'),
+            _row('IMC', formatDecimal(assessment.imc)),
+            _row('Massa gorda', '${formatLoad(assessment.percentMassaGorda)}%'),
+            _row(
+                'Massa muscular', '${formatLoad(assessment.massaMuscular)} kg'),
+            _row('Gordura visceral', formatLoad(assessment.gorduraVisceral)),
+            _row('Metabolismo basal',
+                '${formatLoad(assessment.metabolismoBasal)} kcal'),
+            _row('Água', '${formatLoad(assessment.percentAgua)}%'),
+            _row('Idade metabólica', '${assessment.idadeMetabolica}'),
           ]),
           _section(context, 'Saúde', [
-            _row('Pressão Arterial', assessment.pressaoArterial),
-            _row('Perímetro Cintura', '${assessment.perimetroCintura} cm'),
-            _row('Perímetro Abdominal', '${assessment.perimetroAbdominal} cm'),
+            _row('Pressão arterial', assessment.pressaoArterial),
+            _row('Perímetro da cintura',
+                '${formatLoad(assessment.perimetroCintura)} cm'),
+            _row('Perímetro abdominal',
+                '${formatLoad(assessment.perimetroAbdominal)} cm'),
           ]),
-          _section(context, 'Físicos', [
-            _row('Força MS', assessment.forcaMS),
-            _row('Força MI', assessment.forcaMI),
-            _row('Força Core', assessment.forcaCore),
+          _section(context, 'Condição física', [
+            _row('Força de braços', assessment.forcaMS),
+            _row('Força de pernas', assessment.forcaMI),
+            _row('Força do core', assessment.forcaCore),
             _row('Flexibilidade', assessment.flexibilidade),
             _row('Resistência', assessment.resistencia),
           ]),

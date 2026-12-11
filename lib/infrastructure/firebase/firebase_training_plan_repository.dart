@@ -141,11 +141,15 @@ class FirebaseTrainingPlanRepository implements TrainingPlanRepository {
     // atribuído, e o editor mostra-os agrupados para o instrutor os
     // arrumar. Apagá-los em cascata perderia a prescrição e deixaria o
     // histórico de cargas sem contexto.
-    final entries = await _planEntries(memberId)
-        .where('workoutId', isEqualTo: workoutId)
-        .get();
+    //
+    // O primeiro valor do MESMO listener que desenha o editor, e não um
+    // `get()`: já está aberto, por isso responde logo e traz o plano
+    // completo. O `get()` ia primeiro ao servidor, e sem rede confirmar
+    // "Apagar" não fazia nada durante dez segundos ou mais.
+    final plan = await _planEntries(memberId).snapshots().first;
     final batch = _firestore.batch();
-    for (final doc in entries.docs) {
+    for (final doc
+        in plan.docs.where((doc) => doc.data()['workoutId'] == workoutId)) {
       batch.update(doc.reference, {'workoutId': null});
     }
     batch.delete(_workouts(memberId).doc(workoutId));

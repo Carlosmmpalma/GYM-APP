@@ -297,6 +297,6 @@ export const generateRecurringOccurrences = onSchedule(
  * pelo cron diário, mesmo padrão de `recalculateUsage`.
  */
 export const generateRecurringOccurrencesNow = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   return runGenerateRecurringOccurrences(caller.tenantId);
 });

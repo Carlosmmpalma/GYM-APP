@@ -1,3 +1,4 @@
+import { plural } from './lib/plural';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
@@ -73,8 +74,8 @@ export const deleteCatalogueEntry = onCall(async (request) => {
   // exclusivo do Gestor.
   const caller =
     kind === 'exercise' || kind === 'exerciseCategory'
-      ? requireManagerOrInstructor(request)
-      : requireManager(request);
+      ? await requireManagerOrInstructor(request)
+      : await requireManager(request);
 
   const firestore = getFirestore();
   const tenantRef = firestore.collection('tenants').doc(caller.tenantId);
@@ -115,11 +116,11 @@ export const deleteCatalogueEntry = onCall(async (request) => {
   }
 
   if (kind === 'service') {
-    await count(tenantRef.collection('sessionSeries').where('serviceId', '==', id), (n) => `${n} série(s) de aulas`);
-    await count(tenantRef.collection('sessionOccurrences').where('serviceId', '==', id), (n) => `${n} aula(s) marcadas ou já realizadas`);
+    await count(tenantRef.collection('sessionSeries').where('serviceId', '==', id), (n) => plural(n, 'série de aulas', 'séries de aulas'));
+    await count(tenantRef.collection('sessionOccurrences').where('serviceId', '==', id), (n) => plural(n, 'aula marcada ou já dada', 'aulas marcadas ou já dadas'));
     await count(
       tenantRef.collection('subscriptions').where('activeServiceIds', 'array-contains', id),
-      (n) => `${n} subscrição(ões) de membros`);
+      (n) => plural(n, 'plano atribuído a alunos (atual ou antigo)', 'planos atribuídos a alunos (atuais ou antigos)'));
     // Um `collectionGroup('services')` seria mais curto mas atravessa
     // TENANTS — e `services` é ao mesmo tempo coleção de topo e
     // subcoleção de `plans`, o que tornaria o resultado ambíguo. Os
@@ -131,10 +132,10 @@ export const deleteCatalogueEntry = onCall(async (request) => {
         ...plans.docs.map((plan) => plan.ref.collection('services').doc(id)),
       );
       const including = planServiceDocs.filter((doc) => doc.exists).length;
-      if (including > 0) blockers.push(`${including} plano(s) que o incluem`);
+      if (including > 0) blockers.push(plural(including, 'plano que o inclui', 'planos que o incluem'));
     }
-    await count(tenantRef.collection('modalities').where('serviceIds', 'array-contains', id), (n) => `${n} modalidade(s)`);
-    await count(tenantRef.collection('staff').where('serviceIds', 'array-contains', id), (n) => `${n} instrutor(es) com este serviço atribuído`);
+    await count(tenantRef.collection('modalities').where('serviceIds', 'array-contains', id), (n) => plural(n, 'modalidade', 'modalidades'));
+    await count(tenantRef.collection('staff').where('serviceIds', 'array-contains', id), (n) => plural(n, 'instrutor com este serviço', 'instrutores com este serviço'));
 
     // O serviço de treino livre não é referenciado por nenhuma query
     // acima — vive num campo de configuração. Eliminá-lo deixava o
@@ -146,7 +147,7 @@ export const deleteCatalogueEntry = onCall(async (request) => {
   }
 
   if (kind === 'plan') {
-    await count(tenantRef.collection('subscriptions').where('planId', '==', id), (n) => `${n} subscrição(ões) de membros`);
+    await count(tenantRef.collection('subscriptions').where('planId', '==', id), (n) => plural(n, 'atribuição a alunos (atual ou antiga)', 'atribuições a alunos (atuais ou antigas)'));
   }
 
   if (kind === 'exercise') {
@@ -170,14 +171,14 @@ export const deleteCatalogueEntry = onCall(async (request) => {
       .where('exerciseId', '==', id)
       .get();
     const prescribed = inThisTenant(entries.docs);
-    if (prescribed > 0) blockers.push(`${prescribed} prescrição(ões) em planos de alunos`);
+    if (prescribed > 0) blockers.push(plural(prescribed, 'vez em planos de treino', 'vezes em planos de treino'));
 
     const history = await firestore
       .collectionGroup('loadHistory')
       .where('exerciseId', '==', id)
       .get();
     const recorded = inThisTenant(history.docs);
-    if (recorded > 0) blockers.push(`${recorded} registo(s) de carga no histórico`);
+    if (recorded > 0) blockers.push(plural(recorded, 'registo de carga no histórico', 'registos de carga no histórico'));
   }
 
   if (kind === 'freeTrainingWeek') {
@@ -198,7 +199,7 @@ export const deleteCatalogueEntry = onCall(async (request) => {
       (doc) => ((doc.get('activeBookingCount') as number | undefined) ?? 0) > 0,
     ).length;
     if (occupied > 0) {
-      blockers.push(`${occupied} bloco(s) com alunos inscritos`);
+      blockers.push(plural(occupied, 'bloco com alunos inscritos', 'blocos com alunos inscritos'));
     }
   }
 
@@ -210,7 +211,7 @@ export const deleteCatalogueEntry = onCall(async (request) => {
     // pelo nome, não pelo documento.
     const name = (snapshot.get('name') as string | undefined) ?? '';
     await count(tenantRef.collection('exercises').where('category', '==', name), (n) =>
-      `${n} exercício(s) nesta categoria`,
+      plural(n, 'exercício nesta categoria', 'exercícios nesta categoria'),
     );
   }
 
@@ -220,7 +221,7 @@ export const deleteCatalogueEntry = onCall(async (request) => {
     // X" em cada uma.
     await count(
       tenantRef.collection('sessionOccurrences').where('seriesId', '==', id),
-      (n) => `${n} aula(s) já geradas por esta série`,
+      (n) => plural(n, 'aula já criada por esta série', 'aulas já criadas por esta série'),
     );
   }
 
@@ -232,10 +233,10 @@ export const deleteCatalogueEntry = onCall(async (request) => {
       );
     }
     await count(tenantRef.collection('sessionSeries').where('instructorId', '==', id), (n) =>
-      `${n} série(s) de aulas`,
+      plural(n, 'série de aulas', 'séries de aulas'),
     );
     await count(tenantRef.collection('sessionOccurrences').where('instructorId', '==', id), (n) =>
-      `${n} aula(s) marcadas ou já realizadas`,
+      plural(n, 'aula marcada ou já dada', 'aulas marcadas ou já dadas'),
     );
   }
 
@@ -245,7 +246,7 @@ export const deleteCatalogueEntry = onCall(async (request) => {
     // as marcações e devolve as utilizações — apagar saltava tudo isso.
     const active = (snapshot.get('activeBookingCount') as number | undefined) ?? 0;
     if (active > 0) {
-      blockers.push(`${active} aluno(s) inscritos`);
+      blockers.push(plural(active, 'aluno inscrito', 'alunos inscritos'));
     }
 
     // Aulas geradas por uma série têm id determinístico
@@ -259,9 +260,9 @@ export const deleteCatalogueEntry = onCall(async (request) => {
   }
 
   if (kind === 'modality') {
-    await count(tenantRef.collection('sessionSeries').where('modalityId', '==', id), (n) => `${n} série(s) de aulas`);
-    await count(tenantRef.collection('sessionOccurrences').where('modalityId', '==', id), (n) => `${n} aula(s) marcadas ou já realizadas`);
-    await count(tenantRef.collection('staff').where('modalityIds', 'array-contains', id), (n) => `${n} instrutor(es) com esta modalidade atribuída`);
+    await count(tenantRef.collection('sessionSeries').where('modalityId', '==', id), (n) => plural(n, 'série de aulas', 'séries de aulas'));
+    await count(tenantRef.collection('sessionOccurrences').where('modalityId', '==', id), (n) => plural(n, 'aula marcada ou já dada', 'aulas marcadas ou já dadas'));
+    await count(tenantRef.collection('staff').where('modalityIds', 'array-contains', id), (n) => plural(n, 'instrutor com esta modalidade', 'instrutores com esta modalidade'));
   }
 
   if (blockers.length > 0) {

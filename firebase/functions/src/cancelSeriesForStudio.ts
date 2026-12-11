@@ -55,7 +55,7 @@ const inputSchema = z.object({
  */
 export const cancelSeriesForStudio =
     onCall({ timeoutSeconds: 120 }, async (request) => {
-  const caller = requireManagerOrInstructor(request);
+  const caller = await requireManagerOrInstructor(request);
 
   const { seriesId } = parseInput(inputSchema, request.data);
 
@@ -121,7 +121,7 @@ export const cancelSeriesForStudio =
       [...affectedMemberIds],
       'Aulas canceladas',
       'Estas aulas deixaram de se repetir. As tuas marcações futuras '
-        + 'foram canceladas e voltaram ao teu limite semanal.',
+        + 'foram canceladas e não contam para o teu limite da semana.',
     );
   }
 

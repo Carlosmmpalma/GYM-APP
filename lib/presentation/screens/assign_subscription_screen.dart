@@ -12,6 +12,7 @@ import '../../domain/entities/subscription.dart';
 import '../widgets/async_action_button.dart';
 import '../widgets/design_system.dart';
 import '../widgets/member_picker.dart';
+import '../../core/utils/text_format.dart';
 
 /// Ecrã Gestor: **o plano** de um membro.
 ///
@@ -74,7 +75,8 @@ class _AssignSubscriptionScreenState
   TextEditingController _priceControllerFor(Plan plan) {
     return _priceControllers.putIfAbsent(
       plan.id,
-      () => TextEditingController(text: plan.currentPrice.toStringAsFixed(2)),
+      () => TextEditingController(
+          text: formatDecimal(plan.currentPrice, digits: 2)),
     );
   }
 
@@ -209,8 +211,8 @@ class _AssignSubscriptionScreenState
         const SectionLabel('Preço acordado'),
         const SizedBox(height: 2),
         const Text(
-          'Vem preenchido com o preço de tabela; muda-o se este membro '
-          'tiver outro valor. Fica congelado na subscrição.',
+          'É o preço de tabela. Muda-o se combinaram outro: este aluno '
+          'mantém-no mesmo que a tabela mude.',
           style: TextStyle(color: AppColors.dim, fontSize: 11, height: 1.4),
         ),
         Padding(
@@ -320,6 +322,7 @@ class _PlanOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
+      margin: const EdgeInsets.only(bottom: 8),
       child: RadioListTile<String?>(
         value: plan.id,
         title: Row(
@@ -329,7 +332,7 @@ class _PlanOption extends StatelessWidget {
           ],
         ),
         subtitle: Text(
-          '${plan.currentPrice.toStringAsFixed(2)} ${plan.currency}'
+          '${formatMoney(plan.currentPrice, currency: plan.currency)}'
           '${plan.description.isEmpty ? '' : ' · ${plan.description}'}',
         ),
         dense: true,
@@ -382,7 +385,7 @@ class _ActivePlansCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 2),
                 child: Text(
-                  '· ${plansById[subscription.planId]?.name ?? subscription.planId}'
+                  '${plansById[subscription.planId]?.name ?? subscription.planId}'
                   '${subscription.activeServiceIds.isEmpty ? '' : ' (${subscription.activeServiceIds.map((id) => servicesById[id]?.name ?? id).join(', ')})'}',
                   style: const TextStyle(fontSize: 12),
                 ),

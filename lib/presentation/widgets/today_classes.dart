@@ -10,6 +10,8 @@ import '../../domain/entities/session_occurrence.dart';
 import '../screens/occurrence_detail_screen.dart';
 import 'attendance_status.dart';
 import 'design_system.dart';
+import '../../application/providers/modality_providers.dart';
+import 'class_name.dart';
 
 final _horaFormat = DateFormat('HH:mm', 'pt_PT');
 
@@ -71,6 +73,9 @@ class TodayClasses extends ConsumerWidget {
         s.id: s,
     };
 
+    final modalitiesById =
+        modalitiesByIdOf(ref.watch(modalitiesProvider).valueOrNull);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -82,7 +87,12 @@ class TodayClasses extends ConsumerWidget {
             child: ListTile(
               title: Text(
                 '${_horaFormat.format(aula.startAt)} · '
-                '${servicesById[aula.serviceId]?.name ?? aula.serviceId}',
+                '${classNameOf(
+                  modalityId: aula.modalityId,
+                  serviceId: aula.serviceId,
+                  modalitiesById: modalitiesById,
+                  servicesById: servicesById,
+                )}',
               ),
               subtitle: Text(
                 '${aula.activeBookingCount}/${aula.capacity} inscritos',

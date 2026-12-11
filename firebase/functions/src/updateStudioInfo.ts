@@ -70,7 +70,7 @@ const inputSchema = z.object({
  * o horário todo seria pior do que deixá-lo fazer uma coisa de cada vez.
  */
 export const updateStudioInfo = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   await enforceRateLimit({
     uid: caller.uid,
     operation: 'updateStudioInfo',

@@ -1,3 +1,4 @@
+import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 
 export interface AuthenticatedManager {
@@ -12,6 +13,34 @@ export interface AuthenticatedCaller {
 }
 
 /**
+ * Recusa quem é da equipa mas tem a conta desligada.
+ *
+ * O token não sabe que a conta foi desligada e vale até uma hora depois
+ * de `onStaffStatusChanged` bloquear o login. As Security Rules fecham
+ * essa hora nas leituras diretas; as funções correm com o Admin SDK, que
+ * passa por cima das regras, e precisam da sua própria pergunta.
+ *
+ * Um aluno não paga esta leitura.
+ */
+async function assertStaffActive(
+  uid: string,
+  tenantId: string,
+  roles: string[],
+): Promise<void> {
+  if (!roles.includes('manager') && !roles.includes('instructor')) return;
+
+  const staff = await getFirestore()
+    .doc(`tenants/${tenantId}/staff/${uid}`)
+    .get();
+  if (staff.get('status') === 'inactive') {
+    throw new HttpsError(
+      'permission-denied',
+      'Esta conta foi desativada. Fala com o estúdio.',
+    );
+  }
+}
+
+/**
  * Fase 4 — `createBooking`/`cancelBooking` são self-service (o próprio
  * membro marca/cancela a sua sessão, `BookingSource.self` — atribuição
  * manual por Instrutor/Gestor é Fase 5+/6, ver `booking.dart`), por
@@ -19,7 +48,7 @@ export interface AuthenticatedCaller {
  * tenha um `tenantId` nos custom claims (mesmo padrão de
  * `requireManager`, sem a verificação de role).
  */
-export function requireAuthenticated(request: CallableRequest): AuthenticatedCaller {
+export async function requireAuthenticated(request: CallableRequest): Promise<AuthenticatedCaller> {
   const auth = request.auth;
   if (!auth) {
     throw new HttpsError('unauthenticated', 'Autenticação necessária.');
@@ -29,9 +58,10 @@ export function requireAuthenticated(request: CallableRequest): AuthenticatedCal
   const roles = (auth.token.roles as string[] | undefined) ?? [];
 
   if (!tenantId) {
-    throw new HttpsError('permission-denied', 'Conta sem tenant associado.');
+    throw new HttpsError('permission-denied', 'Esta conta não está ligada a nenhum estúdio. Fala com a receção.');
   }
 
+  await assertStaffActive(auth.uid, tenantId, roles);
   return { uid: auth.uid, tenantId, roles };
 }
 
@@ -43,7 +73,7 @@ export function requireAuthenticated(request: CallableRequest): AuthenticatedCal
  * cliente para decidir isso (não há parâmetro `tenantId` vindo do
  * pedido: usamos sempre o tenantId dos custom claims do chamador).
  */
-export function requireManager(request: CallableRequest): AuthenticatedManager {
+export async function requireManager(request: CallableRequest): Promise<AuthenticatedManager> {
   const auth = request.auth;
   if (!auth) {
     throw new HttpsError('unauthenticated', 'Autenticação necessária.');
@@ -55,10 +85,11 @@ export function requireManager(request: CallableRequest): AuthenticatedManager {
   if (!tenantId || !roles.includes('manager')) {
     throw new HttpsError(
       'permission-denied',
-      'Só um Gestor do tenant pode executar esta operação.',
+      'Só um gestor pode fazer isto.',
     );
   }
 
+  await assertStaffActive(auth.uid, tenantId, roles);
   return { uid: auth.uid, tenantId };
 }
 
@@ -70,7 +101,7 @@ export function requireManager(request: CallableRequest): AuthenticatedManager {
  * `requireManager`. Os mockups mostram estas ações também na secção
  * "Instrutor", não só "Gestor".
  */
-export function requireManagerOrInstructor(request: CallableRequest): AuthenticatedManager {
+export async function requireManagerOrInstructor(request: CallableRequest): Promise<AuthenticatedManager> {
   const auth = request.auth;
   if (!auth) {
     throw new HttpsError('unauthenticated', 'Autenticação necessária.');
@@ -82,9 +113,10 @@ export function requireManagerOrInstructor(request: CallableRequest): Authentica
   if (!tenantId || !(roles.includes('manager') || roles.includes('instructor'))) {
     throw new HttpsError(
       'permission-denied',
-      'Só um Gestor ou Instrutor do tenant pode executar esta operação.',
+      'Só a equipa do estúdio pode fazer isto.',
     );
   }
 
+  await assertStaffActive(auth.uid, tenantId, roles);
   return { uid: auth.uid, tenantId };
 }

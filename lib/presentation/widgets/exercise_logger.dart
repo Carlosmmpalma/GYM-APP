@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/firebase_error_text.dart';
+import '../../core/utils/load_format.dart';
 import '../../application/providers/tenant_context_providers.dart';
 import '../../application/providers/training_providers.dart';
 import '../../core/theme/app_colors.dart';
@@ -41,10 +45,23 @@ class ExerciseLogger extends ConsumerStatefulWidget {
   ConsumerState<ExerciseLogger> createState() => _ExerciseLoggerState();
 }
 
-class _ExerciseLoggerState extends ConsumerState<ExerciseLogger> {
+class _ExerciseLoggerState extends ConsumerState<ExerciseLogger>
+    with AutomaticKeepAliveClientMixin {
   late final _repsController = TextEditingController();
   late final _loadController = TextEditingController();
+
+  /// Há um toque cujo resultado ainda não se vê no ecrã. Ver [_write].
   bool _busy = false;
+
+  /// Qual foi o último toque, para uma confirmação atrasada do servidor
+  /// não desbloquear o botão a meio do toque seguinte.
+  int _writeId = 0;
+
+  /// Sem isto, deslizar a lista até ao exercício seguinte e voltar
+  /// apagava o que estava escrito nos campos e abria outra vez a leitura
+  /// da última carga.
+  @override
+  bool get wantKeepAlive => true;
 
   /// Validação do campo de repetições.
   ///
@@ -54,7 +71,19 @@ class _ExerciseLoggerState extends ConsumerState<ExerciseLogger> {
   /// mensagem de validação tem de ficar ONDE está o erro, e ficar até
   /// ele ser corrigido.
   String? _erroReps;
+
+  /// A última proposta posta no campo da carga. Enquanto o campo a tiver,
+  /// ninguém lhe mexeu.
+  String? _proposedLoad;
   bool _prefilled = false;
+
+  @override
+  void didUpdateWidget(ExerciseLogger oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // O toque já se vê: a série entrou, saiu ou mudou. É isto que
+    // desbloqueia o botão, e não a resposta do servidor.
+    if (_busy && !listEquals(oldWidget.done, widget.done)) _busy = false;
+  }
 
   @override
   void dispose() {
@@ -63,30 +92,74 @@ class _ExerciseLoggerState extends ConsumerState<ExerciseLogger> {
     super.dispose();
   }
 
+  /// Faz uma escrita sem prender o botão à rede.
+  ///
+  /// Era este o "demora a marcar": o botão ficava desativado até o
+  /// SERVIDOR confirmar cada série. A série aparecia logo na lista (o
+  /// Firestore aplica a escrita no telemóvel e avisa os listeners), mas a
+  /// seguinte não se podia marcar durante a ida e volta — segundos numa
+  /// rede de ginásio, e para sempre sem rede, porque aí o `Future` não
+  /// completa.
+  ///
+  /// Agora o botão só fica preso até a série se ver no ecrã (ver
+  /// [didUpdateWidget]), o que são milissegundos e ainda impede um toque
+  /// duplo de registar a mesma série duas vezes. O envio segue por trás.
+  ///
+  /// Uma recusa do servidor continua a ser dita, mesmo que chegue tarde
+  /// ou depois de se sair do ecrã — daí guardar o `messenger` antes. O
+  /// Firestore desfaz sozinho a escrita recusada, e a série sai da lista.
+  void _write(Future<void> Function() write, {required String onError}) {
+    final messenger = ScaffoldMessenger.of(context);
+    final id = ++_writeId;
+    setState(() => _busy = true);
+
+    unawaited(() async {
+      try {
+        await write();
+      } catch (e) {
+        if (messenger.mounted) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(userFacingError(e, fallback: onError))),
+          );
+        }
+      } finally {
+        // Rede de segurança, para quando a escrita não muda nada que se
+        // veja (falhou, ou a série já lá não estava).
+        if (mounted && _busy && id == _writeId) setState(() => _busy = false);
+      }
+    }());
+  }
+
   /// Pré-preenche com o que faz sentido tentar hoje: a carga da última
   /// série feita nesta sessão, ou a do plano. Poupar duas escritas por
   /// série é a diferença entre registar e desistir de registar.
-  void _prefill(LoadHistoryEntry? last) {
+  ///
+  /// O histórico chega depois do primeiro desenho. Até lá fica a carga do
+  /// plano, e a da última vez substitui-a se ninguém tiver escrito nada.
+  void _prefill(AsyncValue<LoadHistoryEntry?> history) {
     if (_prefilled) return;
-    _prefilled = true;
+    final untouched = _loadController.text == (_proposedLoad ?? '');
+    final firstTime = _proposedLoad == null;
+    _prefilled = !history.isLoading;
+    if (!untouched) return;
+    final last = history.valueOrNull;
     final lastInSession = widget.done.isNotEmpty ? widget.done.last : null;
     final load = lastInSession?.load ?? last?.load ?? widget.entry.currentLoad;
-    if (load != null) _loadController.text = load.toStringAsFixed(0);
+    _proposedLoad = load == null ? '' : formatLoad(load);
+    _loadController.text = _proposedLoad!;
+    if (!firstTime) return;
     final reps = int.tryParse(widget.entry.reps);
     if (reps != null) _repsController.text = reps.toString();
   }
 
   @override
   Widget build(BuildContext context) {
-    final historyAsync = ref.watch(
-      loadHistoryProvider(
-        (memberId: widget.memberId, exerciseId: widget.entry.exerciseId),
-      ),
-    );
-    final history = historyAsync.valueOrNull ?? const <LoadHistoryEntry>[];
-    // O histórico vem do mais recente para o mais antigo.
-    final last = history.isNotEmpty ? history.first : null;
-    _prefill(last);
+    super.build(context); // Exigido pelo `AutomaticKeepAliveClientMixin`.
+    final history = ref.watch(latestLoadProvider(
+      (memberId: widget.memberId, exerciseId: widget.entry.exerciseId),
+    ));
+    final last = history.valueOrNull;
+    _prefill(history);
 
     final nextSetNumber = widget.done.isEmpty
         ? 1
@@ -141,7 +214,7 @@ class _ExerciseLoggerState extends ConsumerState<ExerciseLogger> {
             Text(
               // A referência que faz a progressão acontecer. Ninguém se
               // lembra do peso da semana passada.
-              'Da última vez: ${last.load.toStringAsFixed(0)} kg × ${last.reps}',
+              'Da última vez: ${formatLoad(last.load)} kg × ${last.reps}',
               style: const TextStyle(color: AppColors.dim, fontSize: 11),
             ),
           ],
@@ -172,7 +245,7 @@ class _ExerciseLoggerState extends ConsumerState<ExerciseLogger> {
                       Expanded(
                         child: Text(
                           'Série ${set.setNumber}: '
-                          '${set.load != null ? '${set.load!.toStringAsFixed(0)} kg × ' : ''}'
+                          '${set.load != null ? '${formatLoad(set.load!)} kg × ' : ''}'
                           '${set.reps} reps',
                           style: const TextStyle(fontSize: 12),
                         ),
@@ -239,7 +312,7 @@ class _ExerciseLoggerState extends ConsumerState<ExerciseLogger> {
     );
   }
 
-  Future<void> _logSet(int setNumber) async {
+  void _logSet(int setNumber) {
     final reps = int.tryParse(_repsController.text.trim());
     if (reps == null || reps <= 0) {
       setState(() => _erroReps = 'Quantas repetições?');
@@ -253,28 +326,20 @@ class _ExerciseLoggerState extends ConsumerState<ExerciseLogger> {
     final performedBy = ref.read(currentAppUserProvider).valueOrNull?.uid;
     if (performedBy == null) return;
 
-    setState(() => _busy = true);
-    try {
-      await ref.read(workoutSessionRepositoryProvider).logSet(
-            memberId: widget.memberId,
-            sessionId: widget.sessionId,
-            exerciseId: widget.entry.exerciseId,
-            setNumber: setNumber,
-            reps: reps,
-            load: load,
-            performedBy: performedBy,
-          );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(userFacingError(e,
-                fallback:
-                    'Não foi possível registar a série. Tenta outra vez.'))),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final repository = ref.read(workoutSessionRepositoryProvider);
+    _write(
+      () => repository.logSet(
+        memberId: widget.memberId,
+        sessionId: widget.sessionId,
+        exerciseId: widget.entry.exerciseId,
+        setNumber: setNumber,
+        reps: reps,
+        load: load,
+        performedBy: performedBy,
+      ),
+      onError: 'Não foi possível registar a série $setNumber. '
+          'Tenta outra vez.',
+    );
   }
 
   /// Corrigir ou apagar uma série já confirmada.
@@ -287,56 +352,43 @@ class _ExerciseLoggerState extends ConsumerState<ExerciseLogger> {
       context: context,
       builder: (_) => _EditSetDialog(set: set),
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
 
     final performedBy = ref.read(currentAppUserProvider).valueOrNull?.uid;
     if (performedBy == null) return;
 
-    setState(() => _busy = true);
-    try {
-      final repository = ref.read(workoutSessionRepositoryProvider);
-      if (result.delete) {
-        await repository.deleteSet(
-          memberId: widget.memberId,
-          sessionId: widget.sessionId,
-          exerciseId: widget.entry.exerciseId,
-          setNumber: set.setNumber,
-        );
-      } else {
-        await repository.updateSet(
-          memberId: widget.memberId,
-          sessionId: widget.sessionId,
-          exerciseId: widget.entry.exerciseId,
-          setNumber: set.setNumber,
-          reps: result.reps!,
-          load: result.load,
-          performedBy: performedBy,
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(userFacingError(e,
-                fallback:
-                    'Não foi possível corrigir a série. Tenta outra vez.'))),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final repository = ref.read(workoutSessionRepositoryProvider);
+    _write(
+      () => result.delete
+          ? repository.deleteSet(
+              memberId: widget.memberId,
+              sessionId: widget.sessionId,
+              exerciseId: widget.entry.exerciseId,
+              setNumber: set.setNumber,
+            )
+          : repository.updateSet(
+              memberId: widget.memberId,
+              sessionId: widget.sessionId,
+              exerciseId: widget.entry.exerciseId,
+              setNumber: set.setNumber,
+              reps: result.reps!,
+              load: result.load,
+              performedBy: performedBy,
+            ),
+      onError: 'Não foi possível corrigir a série. Tenta outra vez.',
+    );
   }
 
-  Future<void> _undo() async {
-    setState(() => _busy = true);
-    try {
-      await ref.read(workoutSessionRepositoryProvider).undoLastSet(
-            memberId: widget.memberId,
-            sessionId: widget.sessionId,
-            exerciseId: widget.entry.exerciseId,
-          );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  void _undo() {
+    final repository = ref.read(workoutSessionRepositoryProvider);
+    _write(
+      () => repository.undoLastSet(
+        memberId: widget.memberId,
+        sessionId: widget.sessionId,
+        exerciseId: widget.entry.exerciseId,
+      ),
+      onError: 'Não foi possível anular a série. Tenta outra vez.',
+    );
   }
 }
 
@@ -366,7 +418,7 @@ class _EditSetDialogState extends State<_EditSetDialog> {
   late final _repsController =
       TextEditingController(text: widget.set.reps.toString());
   late final _loadController = TextEditingController(
-    text: widget.set.load?.toStringAsFixed(0) ?? '',
+    text: widget.set.load == null ? '' : formatLoad(widget.set.load!),
   );
   String? _error;
 

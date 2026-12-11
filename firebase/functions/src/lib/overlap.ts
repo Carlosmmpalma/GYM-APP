@@ -67,6 +67,7 @@ export async function encontrarSobreposicao(
     .where('startAt', '<', Timestamp.fromDate(fim))
     .get();
 
+  const sessoes: FirebaseFirestore.DocumentReference[] = [];
   for (const doc of candidatas.docs) {
     const sessaoRef = doc.ref.parent.parent;
     if (!sessaoRef || sessaoRef.id === excluirOccurrenceId) continue;
@@ -76,8 +77,11 @@ export async function encontrarSobreposicao(
     // uid — único entre tenants — mas confirmar o caminho custa nada e
     // fecha a porta a um id reaproveitado.
     if (!sessaoRef.path.startsWith(tenantRef.path)) continue;
+    sessoes.push(sessaoRef);
+  }
+  if (sessoes.length === 0) return null;
 
-    const sessaoSnap = await sessaoRef.get();
+  for (const sessaoSnap of await firestore.getAll(...sessoes)) {
     if (!sessaoSnap.exists) continue;
     const dados = sessaoSnap.data()!;
     if (dados.status === 'cancelled') continue;

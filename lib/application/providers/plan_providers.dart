@@ -63,15 +63,16 @@ final memberProfileProvider =
   return ref.watch(memberRepositoryProvider).watchMember(uid);
 });
 
-/// `FutureProvider.family`, não `StreamProvider` — a lista de serviços
-/// de um Plan (Fase 3) não precisa de atualização em tempo real ao
-/// nível da UI de gestão; um `ref.invalidate(planServicesProvider(id))`
-/// depois de cada escrita (mesmo padrão já usado em
-/// `booking_providers.dart` para contornar a propagação de listeners)
-/// chega, e evita manter uma subscrição aberta por cada Plan visitado.
+/// Os serviços de um Plan e o limite de cada um.
+///
+/// Era um `FutureProvider` (um `get()` por visita), na ideia de que a
+/// gestão não precisa de tempo real. Só que é também daqui que o ALUNO
+/// sabe quantas sessões lhe restam e o que perde ao cancelar — e um
+/// `get()` espera sempre pela rede, mesmo com a resposta no telemóvel.
+/// O `autoDispose` fecha a subscrição com o ecrã.
 final planServicesProvider =
-    FutureProvider.autoDispose.family<List<PlanService>, String>((ref, planId) {
-  return ref.watch(planRepositoryProvider).getPlanServices(planId);
+    StreamProvider.autoDispose.family<List<PlanService>, String>((ref, planId) {
+  return ref.watch(planRepositoryProvider).watchPlanServices(planId);
 });
 
 /// Fase 3 (UC26) — TODOS os Services do tenant (ativos e inativos), para
@@ -86,9 +87,8 @@ final servicesProvider = StreamProvider<List<Service>>((ref) {
 /// Pedido pelo Carlos depois de testar a Fase 3: nem `AssignSubscriptionScreen`
 /// nem nenhum outro ecrã mostravam os planos que um membro já tem — só se
 /// descobria um conflito depois de tentar submeter. `subscriptionRepositoryProvider`
-/// já expõe `watchMemberSubscriptions()` desde a Fase 3 (é a mesma fonte
-/// usada por `isEligibleForService`); só faltava um provider Riverpod
-/// `.family` para o usar por `memberId` a partir da UI.
+/// já expõe `watchMemberSubscriptions()` desde a Fase 3; só faltava um
+/// provider Riverpod `.family` para o usar por `memberId` a partir da UI.
 final memberSubscriptionsProvider = StreamProvider.autoDispose
     .family<List<Subscription>, String>((ref, memberId) {
   return ref
@@ -105,8 +105,8 @@ final memberSubscriptionsProvider = StreamProvider.autoDispose
 /// aquilo que na verdade é uma venda por fazer.
 ///
 /// Deriva das MESMAS subscrições que o servidor consulta
-/// (`isEligibleForService` faz `status == active` +
-/// `activeServiceIds arrayContains`) — de propósito. Se a UI filtrasse
+/// (`resolveEligibility` faz `status == active` +
+/// `activeServiceIds array-contains`) — de propósito. Se a UI filtrasse
 /// por outro critério, haveria sempre um caso em que mostra o que a
 /// Cloud Function recusa, ou esconde o que ela aceitaria.
 ///
@@ -143,22 +143,28 @@ final myEligibleServiceIdsProvider =
 /// `book_training_screen.dart` decidir se mostra a barra "X/Y sessões
 /// esta semana" (só quando `!rule.isUnlimited`). Só para DISPLAY — não
 /// é a fonte de verdade da validação, que é sempre a Cloud Function
-/// `createBooking` (ver `subscription_repository.dart`,
-/// `getGrantingPlanId`). `null` quando o membro não tem nenhuma
-/// subscription ativa que dê acesso a este serviço (o mesmo caso que
-/// bloqueia o booking com `NotEligibleForServiceException`).
+/// `createBooking`, que faz a mesma pesquisa outra vez. `null` quando o
+/// membro não tem nenhuma subscription ativa que dê acesso a este
+/// serviço (o mesmo caso que bloqueia o booking com
+/// `NotEligibleForServiceException`).
+///
+/// Deriva da subscrição que o resto da app já tem aberta, em vez de
+/// fazer duas leituras em fila só para isto. E usa `grantsAccessAt`,
+/// como o servidor: antes, um plano já terminado podia ser o escolhido.
 final applicableUsageRuleProvider = FutureProvider.autoDispose
     .family<UsageRule?, ({String memberId, String serviceId})>(
         (ref, args) async {
-  final planId =
-      await ref.watch(subscriptionRepositoryProvider).getGrantingPlanId(
-            memberId: args.memberId,
-            serviceId: args.serviceId,
-          );
+  final subscriptions =
+      await ref.watch(memberSubscriptionsProvider(args.memberId).future);
+  final now = DateTime.now();
+  final planId = subscriptions
+      .where((s) =>
+          s.grantsAccessAt(now) && s.activeServiceIds.contains(args.serviceId))
+      .firstOrNull
+      ?.planId;
   if (planId == null) return null;
 
-  final planServices =
-      await ref.watch(planRepositoryProvider).getPlanServices(planId);
+  final planServices = await ref.watch(planServicesProvider(planId).future);
   for (final planService in planServices) {
     if (planService.serviceId == args.serviceId && planService.enabled) {
       return planService.usage;

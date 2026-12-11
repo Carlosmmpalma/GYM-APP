@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../domain/entities/exercise.dart';
@@ -32,21 +34,38 @@ class FirebaseExerciseRepository implements ExerciseRepository {
   }
 
   @override
-  Future<List<Exercise>> getExercisesByIds(Set<String> ids) async {
-    if (ids.isEmpty) return const [];
+  Stream<List<Exercise>> watchExercisesByIds(Set<String> ids) {
+    if (ids.isEmpty) return Stream.value(const []);
 
     final ordered = ids.toList();
-    final results = <Exercise>[];
-    for (var i = 0; i < ordered.length; i += 30) {
-      final chunk = ordered.sublist(
-        i,
-        i + 30 > ordered.length ? ordered.length : i + 30,
-      );
-      final snapshot =
-          await _exercises.where(FieldPath.documentId, whereIn: chunk).get();
-      results.addAll(snapshot.docs.map(_fromDoc));
-    }
-    return results;
+    final chunks = [
+      for (var i = 0; i < ordered.length; i += 30)
+        ordered.skip(i).take(30).toList(),
+    ];
+
+    // Um listener por bloco, e a junção do que cada um já trouxe.
+    final latest = List<List<Exercise>?>.filled(chunks.length, null);
+    final subscriptions = <StreamSubscription<void>>[];
+    late final StreamController<List<Exercise>> controller;
+    controller = StreamController<List<Exercise>>(
+      onListen: () {
+        for (final (index, chunk) in chunks.indexed) {
+          subscriptions.add(
+            _exercises
+                .where(FieldPath.documentId, whereIn: chunk)
+                .snapshots()
+                .listen((snapshot) {
+              latest[index] = snapshot.docs.map(_fromDoc).toList();
+              controller.add([for (final part in latest) ...?part]);
+            }, onError: controller.addError),
+          );
+        }
+      },
+      onCancel: () => Future.wait([
+        for (final subscription in subscriptions) subscription.cancel(),
+      ]),
+    );
+    return controller.stream;
   }
 
   @override

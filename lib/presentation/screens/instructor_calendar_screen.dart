@@ -21,6 +21,8 @@ import '../widgets/design_system.dart';
 import '../widgets/period_navigator.dart';
 import 'free_training_slot_detail_screen.dart';
 import 'occurrence_detail_screen.dart';
+import '../widgets/class_name.dart';
+import '../../core/theme/app_colors.dart';
 
 final _timeFormat = DateFormat('HH:mm', 'pt_PT');
 const _weekdayLabels = {
@@ -175,14 +177,16 @@ class _InstructorCalendarScreenState
                         child: ListTile(
                           title: Text(
                             '${_timeFormat.format(occurrence.startAt)} · '
-                            '${servicesById[occurrence.serviceId]?.name ?? occurrence.serviceId}',
+                            '${classNameOf(
+                              modalityId: occurrence.modalityId,
+                              serviceId: occurrence.serviceId,
+                              modalitiesById: modalitiesById,
+                              servicesById: servicesById,
+                            )}',
                           ),
                           subtitle: _OccurrenceSubtitle(
                             occurrence: occurrence,
                             prefixParts: [
-                              if (occurrence.modalityId != null)
-                                modalitiesById[occurrence.modalityId]?.name ??
-                                    '',
                               if (widget.instructorId == null &&
                                   occurrence.instructorId != null)
                                 staffByUid[occurrence.instructorId]?.name ?? '',
@@ -306,8 +310,20 @@ class _OccurrenceSubtitle extends ConsumerWidget {
     final namesPart =
         names.isEmpty ? '' : (extra > 0 ? '$shown +$extra' : shown);
 
-    return Text(
-      [...prefixParts, counts, if (namesPart.isNotEmpty) namesPart].join(' · '),
+    // Os nomes numa linha só deles, cortada: com três nomes compridos o
+    // cartão chegava a sete linhas e cabiam três aulas no ecrã.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text([...prefixParts, counts].join(' · ')),
+        if (namesPart.isNotEmpty)
+          Text(
+            namesPart,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.mute, fontSize: 12),
+          ),
+      ],
     );
   }
 }

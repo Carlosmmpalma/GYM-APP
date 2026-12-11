@@ -8,14 +8,9 @@ import 'app_colors.dart';
 /// useMaterial3: true)` — Material 3 CLARO por omissão).
 ///
 /// Tipografia: o mockup usa Oswald (display — itálico, maiúsculas, títulos
-/// e números) e Inter (corpo). Os `.ttf` que o HTML referencia (`fonts/`)
-/// não vieram com o ficheiro, por isso vêm do `google_fonts` em vez de
-/// assets locais. Consequência a saber: o pacote descarrega e cacheia as
-/// fontes no primeiro arranque — sem rede, o Flutter cai para a fonte do
-/// sistema e a app continua utilizável, só perde o carácter tipográfico.
-/// Se isso for inaceitável para o produto final, a alternativa é obter os
-/// `.ttf` e passá-los para `assets/fonts/` + `pubspec.yaml`, sem mexer em
-/// mais nada além deste ficheiro.
+/// e números) e Inter (corpo). Vêm do `google_fonts`, que as encontra em
+/// `assets/fonts/` pelo nome do ficheiro. Até à 1.0.4 não estavam lá, e a
+/// primeira abertura descarregava-as da internet.
 abstract final class AppTheme {
   /// O "display" do mockup: Oswald, itálico, maiúsculas, com letter-spacing
   /// ligeiro. Usado em títulos de ecrã, números de estatística e cargas.
@@ -38,6 +33,13 @@ abstract final class AppTheme {
       height: height,
     );
   }
+
+  /// O valor escolhido dentro de uma lista de opções. Sem isto o Flutter
+  /// vai buscar o `titleMedium`, que aqui é o estilo dos títulos: o
+  /// instrutor escolhido aparecia em Oswald itálico, ao lado de campos
+  /// escritos em Inter.
+  static TextStyle get fieldText =>
+      GoogleFonts.inter(fontSize: 16, color: AppColors.bone);
 
   static ThemeData get dark {
     // `ColorScheme.dark` explícito em vez de `fromSeed`: o mockup define
@@ -168,6 +170,9 @@ abstract final class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.panel,
         surfaceTintColor: Colors.transparent,
+        // O título do Material (24, peso normal) não se parecia com nada
+        // do resto da app, e partia em duas linhas num telemóvel.
+        titleTextStyle: display(fontSize: 19),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
@@ -212,9 +217,11 @@ abstract final class AppTheme {
         color: AppColors.red,
       ),
       switchTheme: SwitchThemeData(
+        // Branco sobre a calha vermelha. O botão era vermelho também: com
+        // o interruptor LIGADO não se via bolinha nenhuma, só uma mancha.
         thumbColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? AppColors.red
+              ? Colors.white
               : AppColors.dim,
         ),
       ),

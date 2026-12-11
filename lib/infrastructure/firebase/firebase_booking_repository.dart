@@ -5,6 +5,15 @@ import '../../domain/entities/booking.dart';
 import '../../domain/entities/subscription.dart';
 import '../../repositories/booking_repository.dart';
 
+/// Quanto passado se traz em "As minhas marcações". O ecrã mostra as
+/// últimas 10 realizadas; dois meses dão-nas a quem treina uma vez por
+/// semana e pouco.
+const _pastBookingsDays = 60;
+
+/// Teto defensivo. Dois meses de passado mais as oito semanas que as
+/// séries geram dão menos de metade disto a quem treina todos os dias.
+const _maxBookings = 250;
+
 Booking _fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
   final data = doc.data()!;
   // occurrenceId é o segmento pai do path:
@@ -142,13 +151,34 @@ class FirebaseBookingRepository implements BookingRepository {
     // de documentos cancelados (numa collectionGroup query, das mais
     // caras) só para mostrar as 2-3 marcações ativas que tem. O ecrã
     // (`my_bookings_screen.dart`) só alguma vez mostrou `booked`, por
-    // isso não se perde nada — e o `limit` é um teto defensivo: ninguém
-    // tem 100 marcações ATIVAS em simultâneo.
+    // isso não se perde nada.
+    //
+    // Versão 1.0.5 — havia aqui um `limit(100)` com a justificação
+    // "ninguém tem 100 marcações ATIVAS em simultâneo". Era falsa: uma
+    // marcação só sai de `booked` se for CANCELADA. A aula acontece e o
+    // documento fica `booked` para sempre. Sem ordem nem data, o
+    // Firestore devolvia 100 quaisquer (por id do documento) e, passadas
+    // as 100 — uns oito meses a treinar três vezes por semana — a aula
+    // de amanhã deixava de aparecer: nem na "próxima marcação", nem em
+    // "As minhas marcações", nem como "já marcada" no ecrã de marcar.
+    //
+    // A janela de data resolve isso e ainda lê menos: o passado que o
+    // ecrã mostra são as últimas 10. O índice (memberId, status,
+    // startAt) já existia, é o da verificação de sobreposições.
+    //
+    // Arredondada ao DIA, e não ao instante: uma query com um valor
+    // diferente a cada abertura é, para o Firestore, uma query nova, que
+    // se paga por inteiro. Assim, reabrir a app pouco depois reaproveita
+    // a anterior.
+    final now = DateTime.now();
+    final from = DateTime(now.year, now.month, now.day - _pastBookingsDays);
     return _firestore
         .collectionGroup('bookings')
         .where('memberId', isEqualTo: memberId)
         .where('status', isEqualTo: 'booked')
-        .limit(100)
+        .where('startAt', isGreaterThanOrEqualTo: Timestamp.fromDate(from))
+        .orderBy('startAt')
+        .limit(_maxBookings)
         .snapshots()
         .map((snapshot) => snapshot.docs.map(_fromDoc).toList());
   }

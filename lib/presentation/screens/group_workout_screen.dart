@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/firebase_error_text.dart';
+import '../../core/utils/offline_write.dart';
 import '../../application/providers/booking_providers.dart';
 import '../../application/providers/plan_providers.dart';
 import '../../application/providers/tenant_context_providers.dart';
@@ -18,6 +19,7 @@ import '../widgets/design_system.dart';
 import '../widgets/exercise_logger.dart';
 import '../../domain/entities/training_plan_entry.dart';
 import '../widgets/person_avatar.dart';
+import '../../core/utils/text_format.dart';
 
 /// Treinar com a turma toda — o instrutor a dar uma aula de grupo.
 ///
@@ -139,17 +141,13 @@ class _GroupWorkoutScreenState extends ConsumerState<GroupWorkoutScreen> {
         m.uid: m,
     };
 
-    // Com o tamanho de letra do sistema a 2.0×, o título mais o seletor
-    // de modo mais "Terminar todos" passam 154 px da largura de um
-    // iPhone SE. O `padding` dos botões do Material 3 escala com o
-    // texto (`ButtonStyleButton.scaledPadding`), por isso a barra
-    // cresce mesmo com os ícones a 18 px fixos.
-    //
-    // Acima de ~1.3× as ações descem para baixo do título, numa fila
-    // que desliza na horizontal — que é a única forma de uma barra de
-    // ações nunca estourar, seja qual for o tamanho de letra.
+    // O modo fica na sua própria linha, por baixo do título, com as
+    // palavras à vista. Partilhava a barra com "Terminar todos": num
+    // telemóvel normal sobrava espaço para "Trei…", e os dois modos eram
+    // dois ícones sem legenda que só diziam o que faziam a quem carregasse
+    // sem largar. Desliza na horizontal porque a letra do sistema a 2.0×
+    // não cabe em largura nenhuma.
     final escala = MediaQuery.textScalerOf(context);
-    final letraGrande = escala.scale(14) > 18;
 
     final seletorModo = Padding(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -159,12 +157,12 @@ class _GroupWorkoutScreenState extends ConsumerState<GroupWorkoutScreen> {
           ButtonSegment(
             value: false,
             icon: Icon(Icons.person_outline, size: 18),
-            tooltip: 'Por aluno',
+            label: Text('Alunos', softWrap: false),
           ),
           ButtonSegment(
             value: true,
             icon: Icon(Icons.fitness_center_outlined, size: 18),
-            tooltip: 'Por exercício',
+            label: Text('Exercícios', softWrap: false),
           ),
         ],
         selected: {_byExercise},
@@ -179,31 +177,33 @@ class _GroupWorkoutScreenState extends ConsumerState<GroupWorkoutScreen> {
       ),
     );
 
+    // Só quando há o que terminar. Estava sempre aceso, mesmo antes de
+    // alguém ter começado.
+    final algumACorrer = (bookingsAsync.valueOrNull ?? const <Booking>[])
+        .where((b) => b.status == BookingStatus.booked)
+        .any((b) =>
+            ref.watch(activeWorkoutSessionProvider(b.memberId)).valueOrNull !=
+            null);
     final terminarTodos = TextButton(
-      onPressed: _busy ? null : () => _finishAll(membersById),
+      onPressed: _busy || !algumACorrer ? null : () => _finishAll(membersById),
       child: const Text('Terminar todos'),
     );
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Treino da turma'),
-        actions: letraGrande ? null : [seletorModo, terminarTodos],
-        bottom: letraGrande
-            ? PreferredSize(
-                preferredSize: Size.fromHeight(escala.scale(48)),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    children: [
-                      seletorModo,
-                      const SizedBox(width: 8),
-                      terminarTodos
-                    ],
-                  ),
-                ),
-              )
-            : null,
+        actions: [terminarTodos],
+        bottom: PreferredSize(
+          preferredSize: Size.fromHeight(escala.scale(48)),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: seletorModo,
+            ),
+          ),
+        ),
       ),
       body: bookingsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -298,10 +298,14 @@ class _GroupWorkoutScreenState extends ConsumerState<GroupWorkoutScreen> {
   ) async {
     final workoutsByMember = <String, List<TrainingWorkout>>{};
     try {
-      for (final memberId in attendees) {
-        workoutsByMember[memberId] =
-            await ref.read(memberWorkoutsProvider(memberId).future);
-      }
+      // Todos ao mesmo tempo: um de cada vez, doze alunos eram doze idas
+      // ao servidor em fila antes de a folha abrir.
+      await Future.wait([
+        for (final memberId in attendees)
+          ref
+              .read(memberWorkoutsProvider(memberId).future)
+              .then((workouts) => workoutsByMember[memberId] = workouts),
+      ]);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -355,15 +359,15 @@ class _GroupWorkoutScreenState extends ConsumerState<GroupWorkoutScreen> {
     var started = 0;
     try {
       final repository = ref.read(workoutSessionRepositoryProvider);
-      for (final memberId in attendees) {
+      Future<void> startFor(String memberId) async {
         final active =
             await ref.read(activeWorkoutSessionProvider(memberId).future);
-        if (active != null) continue;
+        if (active != null) return;
         final workout = choices[memberId];
         // Sem treino escolhido (plano vazio) não se abre sessão: uma
         // sessão sem exercícios é uma linha no histórico que não diz
         // nada e que alguém tem de ir fechar à mão.
-        if (workout == null) continue;
+        if (workout == null) return;
         await repository.startSession(
           memberId: memberId,
           // O que faltava. Sem isto o painel mostrava TODOS os
@@ -375,12 +379,16 @@ class _GroupWorkoutScreenState extends ConsumerState<GroupWorkoutScreen> {
         );
         started += 1;
       }
+
+      // Em paralelo, e sem que a falha de um impeça os outros: o
+      // `Future.wait` espera por todos antes de deixar subir o erro.
+      await Future.wait([for (final id in attendees) startFor(id)]);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(started == 0
               ? 'Já estavam todos a treinar.'
-              : '$started treino(s) iniciado(s).'),
+              : '${plural(started, 'treino iniciado', 'treinos iniciados')}.'),
         ),
       );
     } catch (e) {
@@ -434,32 +442,34 @@ class _GroupWorkoutScreenState extends ConsumerState<GroupWorkoutScreen> {
     setState(() => _busy = true);
     var finished = 0;
     var discarded = 0;
+    var queued = false;
     try {
       final repository = ref.read(workoutSessionRepositoryProvider);
-      for (final memberId in attendees) {
+      Future<void> finishFor(String memberId) async {
         final active =
             await ref.read(activeWorkoutSessionProvider(memberId).future);
-        if (active == null) continue;
-        if (active.sets.isEmpty) {
-          await repository.discardSession(
-            memberId: memberId,
-            sessionId: active.id,
-          );
-          discarded += 1;
-        } else {
-          await repository.finishSession(
-            memberId: memberId,
-            sessionId: active.id,
-          );
-          finished += 1;
-        }
+        if (active == null) return;
+        final vazio = active.sets.isEmpty;
+        final outcome = await writeOrQueue(
+          vazio
+              ? repository.discardSession(
+                  memberId: memberId, sessionId: active.id)
+              : repository.finishSession(
+                  memberId: memberId, sessionId: active.id),
+          timeout: liveWriteTimeout,
+        );
+        if (outcome == WriteOutcome.queued) queued = true;
+        vazio ? discarded += 1 : finished += 1;
       }
+
+      await Future.wait([for (final id in attendees) finishFor(id)]);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '$finished treino(s) registado(s)'
-            '${discarded > 0 ? ', $discarded sem séries descartado(s)' : ''}.',
+            '${plural(finished, 'treino registado', 'treinos registados')}'
+            '${discarded > 0 ? ', ${plural(discarded, 'vazio descartado', 'vazios descartados')}' : ''}.'
+            '${queued ? ' Sobe sozinho assim que houver ligação.' : ''}',
           ),
         ),
       );
@@ -550,7 +560,7 @@ class _AttendeeStrip extends ConsumerWidget {
                   Text(
                     session == null
                         ? 'por iniciar'
-                        : '${session.sets.length} série(s)',
+                        : plural(session.sets.length, 'série', 'séries'),
                     style: TextStyle(
                       fontSize: 10,
                       color: session == null ? AppColors.mute : AppColors.ok,
@@ -684,29 +694,53 @@ class _AthletePane extends ConsumerWidget {
           );
         }
 
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-          children: [
-            _AthleteHeader(member: member, session: session),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _ChangeWorkoutButton(memberId: memberId, session: session),
-            ),
-            const SizedBox(height: 8),
-            for (final entry in planned) ...[
-              ExerciseLogger(
-                key: ValueKey('${memberId}_${entry.id}'),
-                memberId: memberId,
-                sessionId: session.id,
-                entry: entry,
-                exercise: exercisesById[entry.exerciseId],
-                done: session.setsFor(entry.exerciseId),
+        return _KeepAliveStopsHere(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+            children: [
+              _AthleteHeader(member: member, session: session),
+              Align(
+                alignment: Alignment.centerLeft,
+                child:
+                    _ChangeWorkoutButton(memberId: memberId, session: session),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
+              for (final entry in planned) ...[
+                ExerciseLogger(
+                  key: ValueKey('${memberId}_${entry.id}'),
+                  memberId: memberId,
+                  sessionId: session.id,
+                  entry: entry,
+                  exercise: exercisesById[entry.exerciseId],
+                  done: session.setsFor(entry.exerciseId),
+                ),
+                const SizedBox(height: 14),
+              ],
             ],
-          ],
+          ),
         );
       },
+    );
+  }
+}
+
+/// Impede que uma página do `PageView` fique viva por causa do que tem
+/// dentro.
+///
+/// O `ExerciseLogger` pede para não ser destruído quando a lista desliza,
+/// e esse pedido sobe por todos os scrolls acima dele. Sem isto, cada
+/// aluno por que se passasse ficava com as leituras abertas até ao fim da
+/// aula: doze alunos com sete exercícios são oitenta e tal listeners.
+class _KeepAliveStopsHere extends StatelessWidget {
+  const _KeepAliveStopsHere({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<KeepAliveNotification>(
+      onNotification: (_) => true,
+      child: child,
     );
   }
 }
@@ -740,7 +774,7 @@ class _AthleteHeader extends StatelessWidget {
                   // O nome do treino ao lado dos números: com um split
                   // A/B/C, saber QUAL está a ser feito é metade da
                   // informação, e antes não aparecia em lado nenhum.
-                  '${session.workoutName} · ${session.sets.length} série(s) '
+                  '${session.workoutName} · ${plural(session.sets.length, 'série', 'séries')} '
                   '· ${session.totalReps} reps',
                   style: const TextStyle(color: AppColors.mute, fontSize: 11),
                 ),
@@ -1028,43 +1062,45 @@ class _ExercisePane extends ConsumerWidget {
           if (entry.exerciseId == exerciseId) (memberId, entry),
     ];
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          exercise?.name ?? exerciseId,
-          style: AppTheme.display(fontSize: 18),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          doing.length == attendees.length
-              ? 'Toda a turma (${attendees.length})'
-              : '${doing.length} de ${attendees.length} alunos',
-          style: const TextStyle(color: AppColors.mute, fontSize: 12),
-        ),
-        if (exercise != null && exercise!.description.isNotEmpty) ...[
-          const SizedBox(height: 6),
+    return _KeepAliveStopsHere(
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
           Text(
-            exercise!.description,
-            style: const TextStyle(
-              color: AppColors.mute,
-              fontSize: 11,
-              height: 1.4,
+            exercise?.name ?? exerciseId,
+            style: AppTheme.display(fontSize: 18),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            doing.length == attendees.length
+                ? 'Toda a turma (${attendees.length})'
+                : '${doing.length} de ${attendees.length} alunos',
+            style: const TextStyle(color: AppColors.mute, fontSize: 12),
+          ),
+          if (exercise != null && exercise!.description.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              exercise!.description,
+              style: const TextStyle(
+                color: AppColors.mute,
+                fontSize: 11,
+                height: 1.4,
+              ),
             ),
-          ),
+          ],
+          const SizedBox(height: 16),
+          for (final pair in doing) ...[
+            _AthleteExerciseRow(
+              key: ValueKey('${pair.$1}_$exerciseId'),
+              memberId: pair.$1,
+              member: membersById[pair.$1],
+              entry: pair.$2,
+              exercise: exercise,
+            ),
+            const SizedBox(height: 12),
+          ],
         ],
-        const SizedBox(height: 16),
-        for (final pair in doing) ...[
-          _AthleteExerciseRow(
-            key: ValueKey('${pair.$1}_$exerciseId'),
-            memberId: pair.$1,
-            member: membersById[pair.$1],
-            entry: pair.$2,
-            exercise: exercise,
-          ),
-          const SizedBox(height: 12),
-        ],
-      ],
+      ),
     );
   }
 }
@@ -1282,6 +1318,7 @@ class _ChoiceRow extends StatelessWidget {
       ),
       title: Text(name, style: const TextStyle(fontSize: 14)),
       subtitle: DropdownButton<TrainingWorkout>(
+        style: AppTheme.fieldText,
         value: selected,
         isDense: true,
         isExpanded: true,
@@ -1392,12 +1429,15 @@ class _ChangeWorkoutButtonState extends ConsumerState<_ChangeWorkoutButton> {
 
     setState(() => _busy = true);
     try {
-      await ref.read(workoutSessionRepositoryProvider).changeWorkout(
-            memberId: widget.memberId,
-            sessionId: widget.session.id,
-            workoutId: chosen.id,
-            workoutName: chosen.name,
-          );
+      await writeOrQueue(
+        ref.read(workoutSessionRepositoryProvider).changeWorkout(
+              memberId: widget.memberId,
+              sessionId: widget.session.id,
+              workoutId: chosen.id,
+              workoutName: chosen.name,
+            ),
+        timeout: liveWriteTimeout,
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

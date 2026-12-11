@@ -5,9 +5,10 @@ import '../../application/providers/tenant_context_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../repositories/auth_repository.dart';
-import '../../core/utils/firebase_error_text.dart';
 import '../widgets/design_system.dart';
 import '../widgets/privacy_policy_link.dart';
+import '../widgets/studio_brand.dart';
+import 'forgot_password_screen.dart';
 
 /// UC01 — login por nº de sócio + password (não email) para o Aluno,
 /// tal como o mockup (nxt-studio-screens.html) mostra. Staff faz login
@@ -73,6 +74,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     } on InvalidCredentialsException catch (e) {
       setState(() => _errorMessage = e.toString());
+    } on AccountDisabledException catch (e) {
+      setState(() => _errorMessage = e.toString());
     } catch (e) {
       setState(() =>
           _errorMessage = 'Não foi possível iniciar sessão. Tenta novamente.');
@@ -81,64 +84,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  // UC01-A — só é genuinamente self-service para staff (email real): o
-  // Firebase Auth envia o link de reset diretamente. Para nº de sócio
-  // (email sintético, nunca entregável), não fingimos um mecanismo que
-  // não existe — a mensagem diz para contactar o Gestor. Fica
-  // documentado (README) que a parte de membros continua por decidir
-  // (fornecedor SMS/email).
-  Future<void> _forgotPassword() async {
-    final identifier = _memberNumberController.text.trim();
-    if (!identifier.contains('@')) {
-      showDialog<void>(
-        context: context,
-        builder: (_) => AlertDialog(
-          title: const Text('Recuperar password'),
-          content: const Text(
-            'A recuperação de password para alunos (por nº de sócio) ainda '
-            'não está disponível de forma self-service — contacta o Gestor '
-            'do ginásio para repor a tua password.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Ok'),
-            ),
-          ],
+  // UC01-A — num ecrã próprio: ficar neste, com o campo da password à
+  // frente, parecia pedir a password que a pessoa acabou de dizer que não
+  // sabe. Leva o que já estiver escrito, para não se escrever duas vezes.
+  void _forgotPassword() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ForgotPasswordScreen(
+          initialIdentifier: _memberNumberController.text.trim(),
         ),
-      );
-      return;
-    }
-
-    try {
-      await ref.read(authRepositoryProvider).sendPasswordResetEmail(identifier);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text('Email de recuperação enviado para $identifier.')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            // Sem tradução, isto mostrava
-            // `[firebase_auth/invalid-email] …` a quem só quer
-            // recuperar a password.
-            describeFirebaseError(e) ??
-                'Não foi possível enviar o email. Tenta outra vez.',
-          ),
-        ),
-      );
-    }
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final tenantConfig = ref.watch(tenantAppConfigProvider);
-    final studioName = tenantConfig.displayName;
-    final logoAsset = tenantConfig.logoAsset;
-
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -155,25 +115,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     children: [
                       // O mockup abre com a marca em cima e o claim em
                       // Oswald itálico maiúsculas, não com um título
-                      // Material centrado. Usa o logótipo do estúdio
-                      // quando a build o traz; sem
-                      // ele, o nome em texto. Nunca o `tenantId` — é um
-                      // ID, não uma marca.
-                      if (logoAsset != null)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Image.asset(
-                            logoAsset,
-                            height: 72,
-                            // Se o asset faltar numa build, o ecrã de
-                            // login não pode ser uma cruz vermelha: cai
-                            // no nome em texto.
-                            errorBuilder: (context, error, stack) =>
-                                _StudioNameFallback(name: studioName),
-                          ),
-                        )
-                      else
-                        _StudioNameFallback(name: studioName),
+                      // Material centrado.
+                      const StudioBrand(),
                       const SizedBox(height: 26),
                       Text(
                         'TREINA AO\nTEU RITMO',
@@ -265,34 +208,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _StudioNameFallback extends StatelessWidget {
-  const _StudioNameFallback({required this.name});
-
-  final String? name;
-
-  @override
-  Widget build(BuildContext context) {
-    if (name == null) return const IconBox(Icons.bolt);
-    return Row(
-      children: [
-        const IconBox(Icons.bolt),
-        const SizedBox(width: 10),
-        // `Expanded` + ellipsis: um nome comprido de estúdio
-        // transbordava a linha (apanhado pelos testes de widget, não à
-        // vista).
-        Expanded(
-          child: Text(
-            name!.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTheme.display(fontSize: 13, color: AppColors.mute),
-          ),
-        ),
-      ],
     );
   }
 }

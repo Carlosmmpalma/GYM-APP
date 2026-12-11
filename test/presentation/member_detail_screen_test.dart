@@ -124,7 +124,7 @@ void main() {
   testWidgets(
       'recalcula a utilização de um serviço único e mostra o resultado num diálogo',
       (tester) async {
-    // O cartão "Dados pessoais" (novo) empurra "Recalcular utilização"
+    // O cartão "Dados pessoais" (novo) empurra "Recontar aulas da semana"
     // para fora da viewport padrão de teste (800x600) — sem isto, o
     // `SliverList` nem chega a construir esses widgets (é lazy mesmo
     // para um `ListView(children: ...)` fixo, não só para `.builder`).
@@ -141,19 +141,19 @@ void main() {
     await tester.pumpWidget(buildApp(firestore, usageRepository));
     await tester.pumpAndSettle();
 
-    expect(find.text('Recalcular utilização'), findsOneWidget);
+    expect(find.text('Recontar aulas da semana'), findsOneWidget);
 
     // Só um serviço ativo (`service_1`) — não há picker, chama direto.
-    await tester.tap(find.text('Recalcular utilização'));
+    await tester.tap(find.text('Recontar aulas da semana'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Utilização recalculada — Aula de Grupo'), findsOneWidget);
-    expect(find.text('2026-W33: 2 sessão(ões)'), findsOneWidget);
+    expect(find.text('Aulas recontadas — Aula de Grupo'), findsOneWidget);
+    expect(find.text('Semana de 10 ago.: 2 aulas'), findsOneWidget);
 
     await tester.tap(find.text('Fechar'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Utilização recalculada — Aula de Grupo'), findsNothing);
+    expect(find.text('Aulas recontadas — Aula de Grupo'), findsNothing);
   });
 
   testWidgets('mostra mensagem própria quando não há nada para recalcular',
@@ -169,7 +169,7 @@ void main() {
     await tester.pumpWidget(buildApp(firestore, usageRepository));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Recalcular utilização'));
+    await tester.tap(find.text('Recontar aulas da semana'));
     await tester.pumpAndSettle();
 
     expect(

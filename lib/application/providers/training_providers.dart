@@ -10,6 +10,7 @@ import '../../infrastructure/firebase/firebase_exercise_repository.dart';
 import '../../infrastructure/firebase/firebase_load_history_repository.dart';
 import '../../infrastructure/firebase/firebase_storage_repository.dart';
 import '../../infrastructure/firebase/firebase_training_plan_repository.dart';
+import '../../infrastructure/storage/video_file_cache.dart';
 import '../../repositories/assessment_repository.dart';
 import '../../repositories/exercise_repository.dart';
 import '../../repositories/load_history_repository.dart';
@@ -49,6 +50,17 @@ final loadHistoryProvider = StreamProvider.autoDispose
     .family<List<LoadHistoryEntry>, ({String memberId, String exerciseId})>(
         (ref, args) {
   return ref.watch(loadHistoryRepositoryProvider).watchHistory(
+        memberId: args.memberId,
+        exerciseId: args.exerciseId,
+      );
+});
+
+/// O registo mais recente de um exercício — ver
+/// [LoadHistoryRepository.watchLatest].
+final latestLoadProvider = StreamProvider.autoDispose
+    .family<LoadHistoryEntry?, ({String memberId, String exerciseId})>(
+        (ref, args) {
+  return ref.watch(loadHistoryRepositoryProvider).watchLatest(
         memberId: args.memberId,
         exerciseId: args.exerciseId,
       );
@@ -109,19 +121,25 @@ String exerciseKeyFor(Iterable<String> ids) {
 /// A alternativa era [exercisesProvider], que traz a biblioteca INTEIRA
 /// — e é o que os ecrãs do aluno faziam para resolver o nome de meia
 /// dúzia de exercícios. Ver a nota em
-/// `ExerciseRepository.getExercisesByIds`.
+/// `ExerciseRepository.watchExercisesByIds`.
+///
+/// Um stream e não um pedido único: o `get()` do Firestore vai sempre ao
+/// servidor primeiro, e até ele responder o treino mostrava o id em vez
+/// do nome e não mostrava o botão do vídeo — a cada aluno para que se
+/// deslizasse na aula de grupo. O listener dá logo o que está em cache e
+/// corrige depois, se alguma coisa tiver mudado.
 ///
 /// `autoDispose` porque o conjunto muda de ecrã para ecrã: manter vivos
 /// os pedidos de todos os planos já abertos não pouparia leitura
 /// nenhuma e só ocuparia memória.
 final exercisesByIdsProvider =
-    FutureProvider.autoDispose.family<Map<String, Exercise>, String>(
-  (ref, key) async {
+    StreamProvider.autoDispose.family<Map<String, Exercise>, String>(
+  (ref, key) {
     final ids = key.isEmpty ? <String>{} : key.split(',').toSet();
-    if (ids.isEmpty) return const {};
-    final exercises =
-        await ref.watch(exerciseRepositoryProvider).getExercisesByIds(ids);
-    return {for (final exercise in exercises) exercise.id: exercise};
+    if (ids.isEmpty) return Stream.value(const {});
+    return ref.watch(exerciseRepositoryProvider).watchExercisesByIds(ids).map(
+        (exercises) =>
+            {for (final exercise in exercises) exercise.id: exercise});
   },
 );
 
@@ -179,5 +197,15 @@ final storageRepositoryProvider = Provider<StorageRepository>((ref) {
   return FirebaseStorageRepository(
     ref.watch(firebaseStorageProvider),
     ref.watch(tenantAppConfigProvider).tenantId,
+  );
+});
+
+/// Uma só para a app inteira: é ela que sabe que downloads já estão a
+/// decorrer.
+final videoFileCacheProvider = Provider<VideoFileCache>((ref) {
+  final storage = ref.watch(storageRepositoryProvider);
+  return VideoFileCache(
+    download: storage.downloadToFile,
+    contentTypeOf: storage.getContentType,
   );
 });

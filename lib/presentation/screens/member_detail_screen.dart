@@ -18,6 +18,8 @@ import '../widgets/manager_account_actions.dart';
 import 'assign_subscription_screen.dart';
 import '../widgets/avatar_upload_button.dart';
 import '../widgets/person_avatar.dart';
+import '../../core/utils/text_format.dart';
+import '../../core/utils/iso_week.dart';
 
 /// Um serviço ao qual uma subscription dá acesso, já resolvido (id +
 /// nome) — usado só para o picker de "Recalcular utilização" abaixo
@@ -53,15 +55,6 @@ class MemberDetailScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(currentMember.name)),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => AssignSubscriptionScreen(initialMember: member),
-          ),
-        ),
-        icon: const Icon(Icons.add),
-        label: const Text('Atribuir novo plano'),
-      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -113,9 +106,9 @@ class MemberDetailScreen extends ConsumerWidget {
               title: const Text('Membro ativo'),
               subtitle: Text(
                 currentMember.active
-                    ? 'Pode continuar a marcar-se e a receber planos novos.'
-                    : 'Inativo — mantém o histórico, mas devias evitar '
-                        'atribuir-lhe novos planos.',
+                    ? 'Pode marcar aulas e receber planos novos.'
+                    : 'Inativo — não consegue marcar aulas. O histórico '
+                        'mantém-se.',
               ),
               value: currentMember.active,
               onChanged: (value) async {
@@ -139,6 +132,23 @@ class MemberDetailScreen extends ConsumerWidget {
           const SizedBox(height: 24),
           Text('Planos', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
+          // Aqui, e não num botão flutuante: flutuava por cima do ecrã
+          // todo e tapava o "Guardar dados" de quem só vinha corrigir um
+          // telefone.
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      AssignSubscriptionScreen(initialMember: member),
+                ),
+              ),
+              icon: const Icon(Icons.add),
+              label: const Text('Atribuir novo plano'),
+            ),
+          ),
+          const SizedBox(height: 12),
           plansAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, stack) => ErrorState(error: error, compact: true),
@@ -184,7 +194,8 @@ class MemberDetailScreen extends ConsumerWidget {
                         subscription: subscription,
                         plan: plansById[subscription.planId],
                         services: subscription.activeServiceIds
-                            .map((id) => servicesById[id]?.name ?? id)
+                            .map((id) => servicesById[id]?.name)
+                            .whereType<String>()
                             .toList(),
                         // Só entram serviços que ainda existem como doc
                         // `services/{id}` — um serviço eliminado
@@ -237,8 +248,6 @@ class MemberDetailScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 24),
           _DangerZone(member: member),
-          // Espaço para o FAB não tapar o último cartão.
-          const SizedBox(height: 80),
         ],
       ),
     );
@@ -404,7 +413,7 @@ class _SubscriptionTileState extends ConsumerState<_SubscriptionTile> {
     chosen ??= await showDialog<_ServiceEntry>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
-        title: const Text('Recalcular utilização de que serviço?'),
+        title: const Text('Recontar as aulas de que serviço?'),
         children: entries
             .map(
               (entry) => SimpleDialogOption(
@@ -461,13 +470,14 @@ class _SubscriptionTileState extends ConsumerState<_SubscriptionTile> {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Utilização recalculada — ${target.name}'),
+        title: Text('Aulas recontadas — ${target.name}'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: sorted
-                .map((e) => Text('${e.period}: ${e.used} sessão(ões)'))
+                .map((e) => Text(
+                    '${_weekLabel(e.period)}: ${plural(e.used, 'aula', 'aulas')}'))
                 .toList(),
           ),
         ),
@@ -479,6 +489,17 @@ class _SubscriptionTileState extends ConsumerState<_SubscriptionTile> {
         ],
       ),
     );
+  }
+
+  /// "2026-W50" é a chave interna da semana. Quem lê quer a data.
+  String _weekLabel(String period) {
+    final match = RegExp(r'^(\d{4})-W(\d{2})$').firstMatch(period);
+    if (match == null) return period;
+    // O dia 4 de janeiro está sempre na semana 1 (ISO 8601).
+    final monday = isoWeekRange(DateTime(int.parse(match[1]!), 1, 4)).start;
+    final start = DateTime(
+        monday.year, monday.month, monday.day + 7 * (int.parse(match[2]!) - 1));
+    return 'Semana de ${DateFormat('d MMM', 'pt_PT').format(start)}';
   }
 
   @override
@@ -498,7 +519,7 @@ class _SubscriptionTileState extends ConsumerState<_SubscriptionTile> {
               children: [
                 Expanded(
                   child: Text(
-                    plan?.name ?? subscription.planId,
+                    plan?.name ?? 'Plano',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
@@ -509,7 +530,7 @@ class _SubscriptionTileState extends ConsumerState<_SubscriptionTile> {
             Text('Serviços: ${services.isEmpty ? '—' : services.join(', ')}'),
             const SizedBox(height: 4),
             Text(
-              '${subscription.agreedPrice.toStringAsFixed(2)} ${subscription.currency} '
+              '${formatMoney(subscription.agreedPrice, currency: subscription.currency)} '
               '· desde ${dateFormat.format(subscription.startDate)}'
               '${subscription.endDate != null ? ' até ${dateFormat.format(subscription.endDate!)}' : ''}',
               style: Theme.of(context).textTheme.bodySmall,
@@ -528,7 +549,7 @@ class _SubscriptionTileState extends ConsumerState<_SubscriptionTile> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.refresh, size: 16),
-                  label: const Text('Recalcular utilização'),
+                  label: const Text('Recontar aulas da semana'),
                 ),
               ),
             ],
@@ -743,9 +764,9 @@ class _DangerZoneState extends ConsumerState<_DangerZone> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${report.totalDeleted} registo(s) apagado(s). '
-            '${report.anonymizedPaymentRecords} registo(s) de pagamento '
-            'anonimizado(s) por retenção legal.',
+            '${plural(report.totalDeleted, 'registo apagado', 'registos apagados')}. '
+            '${plural(report.anonymizedPaymentRecords, 'pagamento fica', 'pagamentos ficam')} '
+            'guardado sem nome, porque a lei obriga.',
           ),
         ),
       );

@@ -25,16 +25,7 @@ const inputSchema = z.object({
  * mas a utilização fica consumida (penalização por cancelar tarde).
  */
 export const cancelBooking = onCall(async (request) => {
-  const caller = requireAuthenticated(request);
-  // mesmo raciocínio de createBooking — marcar/cancelar em ciclo
-  // custa transações
-  await enforceRateLimit({
-    uid: caller.uid,
-    operation: 'cancelBooking',
-    maxCalls: 30,
-    windowSeconds: 60,
-  });
-
+  const caller = await requireAuthenticated(request);
   const { occurrenceId, memberId } = parseInput(inputSchema, request.data);
 
   if (memberId !== caller.uid) {
@@ -52,7 +43,18 @@ export const cancelBooking = onCall(async (request) => {
   // Lido fora da transação — é config de negócio, não algo que mude à
   // velocidade de uma corrida de concorrência (mesmo raciocínio já
   // aceite para a elegibilidade em `createBooking`).
-  const policySnap = await tenantRef.collection('config').doc('bookingPolicy').get();
+  // Ao mesmo tempo que o limite de chamadas — ver `createBooking.ts`.
+  const [, policySnap] = await Promise.all([
+    // mesmo raciocínio de createBooking — marcar/cancelar em ciclo
+    // custa transações
+    enforceRateLimit({
+      uid: caller.uid,
+      operation: 'cancelBooking',
+      maxCalls: 30,
+      windowSeconds: 60,
+    }),
+    tenantRef.collection('config').doc('bookingPolicy').get(),
+  ]);
   const minNoticeHours =
     (policySnap.data()?.minCancellationNoticeHours as number | undefined) ?? 0;
 
@@ -62,8 +64,7 @@ export const cancelBooking = onCall(async (request) => {
     // `usageRef` só é conhecido depois de ler `bookingData`
     // (serviceId/period), por isso a sua leitura, condicional, tem de
     // ficar aqui também, antes de qualquer `tx.update`.
-    const bookingSnap = await tx.get(bookingRef);
-    const occurrenceSnap = await tx.get(occurrenceRef);
+    const [bookingSnap, occurrenceSnap] = await tx.getAll(bookingRef, occurrenceRef);
 
     if (!bookingSnap.exists || bookingSnap.data()?.status !== 'booked') {
       return { found: false, usageRefunded: false };

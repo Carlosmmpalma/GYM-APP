@@ -120,7 +120,7 @@ class SubscriptionServiceConflictException implements Exception {
 
   @override
   String toString() => conflictingServiceNames.isEmpty
-      ? 'Este membro já tem uma subscription ativa com serviços em comum.'
+      ? 'Este membro já tem um plano ativo com os mesmos serviços.'
       : 'Este membro já tem acesso a: ${conflictingServiceNames.join(', ')} '
-          'através de outra subscription ativa.';
+          'através de outro plano ativo.';
 }

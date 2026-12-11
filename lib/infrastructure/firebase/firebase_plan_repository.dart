@@ -68,11 +68,12 @@ class FirebasePlanRepository implements PlanRepository {
   }
 
   @override
-  Future<List<PlanService>> getPlanServices(String planId) async {
-    final snapshot = await _plans.doc(planId).collection('services').get();
-    return snapshot.docs
-        .map((doc) => _planServiceFromDoc(planId, doc))
-        .toList();
+  Stream<List<PlanService>> watchPlanServices(String planId) {
+    return _plans.doc(planId).collection('services').snapshots().map(
+          (snapshot) => snapshot.docs
+              .map((doc) => _planServiceFromDoc(planId, doc))
+              .toList(),
+        );
   }
 
   @override

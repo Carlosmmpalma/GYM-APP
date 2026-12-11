@@ -127,12 +127,12 @@ void main() {
     expect(names, ['Rita Ferreira', 'Beatriz Sousa']);
   });
 
-  testWidgets('separador "Staff" esconde os alunos e vice-versa',
+  testWidgets('separador "Equipa" esconde os alunos e vice-versa',
       (tester) async {
     await tester.pumpWidget(buildApp(await seed()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Staff'));
+    await tester.tap(find.text('Equipa'));
     await tester.pumpAndSettle();
 
     expect(find.text('João Martins'), findsOneWidget);

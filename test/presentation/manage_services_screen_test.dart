@@ -98,7 +98,7 @@ void main() {
   testWidgets('quando é recusado, mostra O QUÊ é que depende do serviço',
       (tester) async {
     final repository = _FakeCatalogueAdminRepository(blockers: [
-      '3 série(s) de aulas',
+      '3 séries de aulas',
       '12 subscrição(ões) de membros',
     ]);
     await tester
@@ -110,7 +110,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('está a ser usado'), findsOneWidget);
-    expect(find.textContaining('3 série(s) de aulas'), findsOneWidget);
+    expect(find.textContaining('3 séries de aulas'), findsOneWidget);
     expect(
         find.textContaining('12 subscrição(ões) de membros'), findsOneWidget);
     // E diz o que fazer em vez disso.

@@ -5,11 +5,13 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import '../../app.dart';
@@ -98,6 +100,17 @@ Future<void> bootstrap(Environment environment) async {
     Environment.staging => TenantAppConfig.staging,
     Environment.production => TenantAppConfig.production,
   };
+
+  // As letras vêm na app (`assets/fonts/`), nunca da internet.
+  GoogleFonts.config.allowRuntimeFetching = false;
+  LicenseRegistry.addLicense(() async* {
+    for (final font in ['Inter', 'Oswald']) {
+      yield LicenseEntryWithLineBreaks(
+        [font],
+        await rootBundle.loadString('assets/fonts/OFL-$font.txt'),
+      );
+    }
+  });
 
   // Necessário antes de qualquer DateFormat com locale 'pt_PT' (ver
   // presentation/screens/book_training_screen.dart) — sem isto, o intl

@@ -152,9 +152,9 @@ class _CreateUserScreenState extends ConsumerState<CreateUserScreen> {
             ),
             const SizedBox(height: 16),
             const Text(
-              'Comunica estas credenciais fora da app (ex: presencialmente). '
-              'Não voltam a ser mostradas depois de fechares este ecrã — o '
-              'utilizador é obrigado a defini-las de novo no primeiro login.',
+              'Aponta já e entrega à pessoa: a password não volta a aparecer '
+              'depois de fechares. Na primeira vez que entrar, escolhe a '
+              'dela.',
               style: TextStyle(fontSize: 12),
             ),
           ],
@@ -200,7 +200,8 @@ class _CreateUserScreenState extends ConsumerState<CreateUserScreen> {
                 SegmentedButton<_UserType>(
                   segments: const [
                     ButtonSegment(value: _UserType.aluno, label: Text('Aluno')),
-                    ButtonSegment(value: _UserType.staff, label: Text('Staff')),
+                    ButtonSegment(
+                        value: _UserType.staff, label: Text('Equipa')),
                   ],
                   selected: {_type},
                   onSelectionChanged: (selection) =>
@@ -232,8 +233,7 @@ class _CreateUserScreenState extends ConsumerState<CreateUserScreen> {
                     child: Padding(
                       padding: EdgeInsets.all(12),
                       child: Text(
-                        'O nº de sócio é gerado automaticamente — não é preciso '
-                        'escrever nada aqui (UC22).',
+                        'O nº de sócio é dado pela app quando criares a conta.',
                         style: TextStyle(fontSize: 12),
                       ),
                     ),
@@ -331,8 +331,8 @@ class _CreateUserScreenState extends ConsumerState<CreateUserScreen> {
                   child: Padding(
                     padding: EdgeInsets.all(12),
                     child: Text(
-                      '🔑 Password inicial é temporária — o utilizador é '
-                      'obrigado a defini-la de novo no primeiro login.',
+                      'A app cria uma password temporária. Na primeira vez '
+                      'que entrar, a pessoa escolhe a dela.',
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
@@ -354,7 +354,7 @@ class _CreateUserScreenState extends ConsumerState<CreateUserScreen> {
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Criar e gerar credenciais'),
+                      : const Text('Criar conta'),
                 ),
               ],
             ),

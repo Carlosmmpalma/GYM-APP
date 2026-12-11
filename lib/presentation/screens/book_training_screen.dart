@@ -17,6 +17,8 @@ import '../../repositories/waitlist_repository.dart';
 import '../widgets/day_strip.dart';
 import '../widgets/design_system.dart';
 import '../widgets/weekly_allowance.dart';
+import '../widgets/class_name.dart';
+import '../../core/utils/text_format.dart';
 
 /// UC05/06/07 — "Marcar treino". Até à Fase 5 mostrava só as
 /// ocorrências de UM serviço ("o primeiro ativo" — `primaryServiceProvider`,
@@ -360,10 +362,13 @@ class _BookTrainingScreenState extends ConsumerState<BookTrainingScreen> {
                                       memberId: appUser.uid,
                                       alreadyBooked: myBookedOccurrenceIds
                                           .contains(occurrence.id),
-                                      serviceName:
-                                          servicesById[occurrence.serviceId]
-                                                  ?.name ??
-                                              occurrence.serviceId,
+                                      title: classNameOf(
+                                        modalityId: occurrence.modalityId,
+                                        serviceId: occurrence.serviceId,
+                                        modalitiesById: modalitiesByIdOf(
+                                            modalitiesAsync.valueOrNull),
+                                        servicesById: servicesById,
+                                      ),
                                       instructorName: occurrence.instructorId ==
                                               null
                                           ? null
@@ -399,14 +404,14 @@ class _OccurrenceTile extends ConsumerStatefulWidget {
     super.key,
     required this.occurrence,
     required this.memberId,
-    required this.serviceName,
+    required this.title,
     required this.instructorName,
     required this.alreadyBooked,
   });
 
   final SessionOccurrence occurrence;
   final String memberId;
-  final String serviceName;
+  final String title;
   final String? instructorName;
 
   /// Este membro já tem marcação ativa nesta ocorrência.
@@ -430,7 +435,6 @@ class _OccurrenceTileState extends ConsumerState<_OccurrenceTile> {
       final useCase = ref.read(bookSessionUseCaseProvider);
       await useCase(
         occurrenceId: widget.occurrence.id,
-        serviceId: widget.occurrence.serviceId,
         memberId: widget.memberId,
       );
       // Ver nota em my_bookings_screen.dart#_cancel: invalidar força uma
@@ -476,7 +480,9 @@ class _OccurrenceTileState extends ConsumerState<_OccurrenceTile> {
     // uma linha de texto igual às outras a meio.
     final slotsLabel = occurrence.isFull
         ? 'Sem vagas'
-        : '${occurrence.availableSlots}/${occurrence.capacity} vagas';
+        // Só as que faltam. "3/8 vagas" lia-se como três OCUPADAS em oito
+        // — o contrário do que queria dizer.
+        : plural(occurrence.availableSlots, 'vaga', 'vagas');
     final alreadyBooked = widget.alreadyBooked;
 
     return PanelCard(
@@ -488,7 +494,7 @@ class _OccurrenceTileState extends ConsumerState<_OccurrenceTile> {
             children: [
               Expanded(
                 child: Text(
-                  widget.serviceName,
+                  widget.title,
                   style: const TextStyle(fontSize: 14),
                 ),
               ),
@@ -753,6 +759,11 @@ class _WeeklyUsageLine extends ConsumerWidget {
         );
         final used = usageAsync.valueOrNull?.used ?? 0;
         final reached = used >= limit;
+        // Esta semana já está no topo do ecrã (`WeeklyAllowance`). Repetir
+        // a mesma barra em cada cartão empurrava as aulas para baixo sem
+        // dizer nada de novo. Fica só quando o número é outro: noutra
+        // semana, ou quando já não há mais.
+        if (estaSemana && !reached) return const SizedBox.shrink();
 
         return Padding(
           padding: const EdgeInsets.only(top: 10),

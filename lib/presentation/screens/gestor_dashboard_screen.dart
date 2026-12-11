@@ -63,7 +63,7 @@ class GestorDashboardScreen extends ConsumerWidget {
             const SizedBox(width: 8),
             Expanded(
               child: _StatCard(
-                label: 'Séries ativas',
+                label: 'Aulas semanais',
                 failed: seriesAsync.hasError,
                 value: seriesAsync.when(
                   loading: () => null,
@@ -79,7 +79,7 @@ class GestorDashboardScreen extends ConsumerWidget {
           children: [
             Expanded(
               child: _StatCard(
-                label: 'Sessões (próx. 7 dias)',
+                label: 'Aulas (próx. 7 dias)',
                 failed: occurrencesAsync.hasError,
                 value: occurrencesAsync.when(
                   loading: () => null,

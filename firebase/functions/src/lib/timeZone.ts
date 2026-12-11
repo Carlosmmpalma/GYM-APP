@@ -137,7 +137,11 @@ export async function tenantTimeZone(
   try {
     const snapshot = await tenantRef.get();
     const timeZone = snapshot.get('timezone') as string | undefined;
-    return timeZone && timeZone.length > 0 ? timeZone : DEFAULT_TIME_ZONE;
+    if (!timeZone) return DEFAULT_TIME_ZONE;
+    // Um fuso mal escrito rebenta aqui, e cai no de Lisboa, em vez de
+    // rebentar mais à frente com uma aula já cancelada e ninguém avisado.
+    new Intl.DateTimeFormat('pt-PT', { timeZone });
+    return timeZone;
   } catch (error) {
     return DEFAULT_TIME_ZONE;
   }

@@ -133,14 +133,17 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
         return Card(
           child: ListTile(
             title: Text(exercise.name),
-            subtitle: Text('Categoria: ${exercise.category}'),
+            subtitle: Text(exercise.category),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Chip(
-                  label: Text(exercise.hasVideo ? 'Com vídeo' : 'Sem vídeo'),
-                  visualDensity: VisualDensity.compact,
-                ),
+                // Só quem TEM vídeo leva etiqueta. "Sem vídeo" em todas as
+                // linhas partia os nomes em duas e não distinguia nada.
+                if (exercise.hasVideo)
+                  const Chip(
+                    label: Text('Com vídeo'),
+                    visualDensity: VisualDensity.compact,
+                  ),
                 CatalogueRowMenu(
                   kind: CatalogueKind.exercise,
                   id: exercise.id,

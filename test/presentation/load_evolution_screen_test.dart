@@ -30,6 +30,13 @@ class _FakeLoadHistoryRepository implements LoadHistoryRepository {
       Stream.value(entries);
 
   @override
+  Stream<LoadHistoryEntry?> watchLatest({
+    required String memberId,
+    required String exerciseId,
+  }) =>
+      throw UnimplementedError();
+
+  @override
   Future<void> addEntry({
     required String memberId,
     required String exerciseId,
@@ -109,7 +116,7 @@ void main() {
     await tester.pumpWidget(buildApp(history));
     await tester.pumpAndSettle();
 
-    expect(find.text('62.5 kg × 8'), findsWidgets);
+    expect(find.text('62,5 kg × 8'), findsWidgets);
     expect(find.text('60 kg × 6'), findsNothing);
   });
 
@@ -130,7 +137,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 55 kg na semana passada, 62.5 hoje.
-    expect(find.text('+7.5 kg'), findsOneWidget);
+    expect(find.text('+7,5 kg'), findsOneWidget);
   });
 
   testWidgets('com um único dia não inventa comparação', (tester) async {

@@ -123,7 +123,7 @@ class _SendNotificationScreenState
       if (!mounted) return;
       final message = result.targets == 0
           ? 'Ninguém elegível para notificar (sem inscritos, ou sem tokens registados).'
-          : 'Enviada a ${result.sent}/${result.targets} dispositivo(s).';
+          : 'Enviada a ${result.sent} de ${result.targets} ${result.targets == 1 ? 'telemóvel' : 'telemóveis'}.';
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
       if (result.targets > 0) Navigator.of(context).pop();

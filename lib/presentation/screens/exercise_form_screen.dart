@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/firebase_error_text.dart';
+import '../../core/utils/offline_write.dart';
 import '../../application/providers/training_providers.dart';
 import '../../domain/entities/exercise.dart';
 import '../../core/theme/app_colors.dart';
 import '../widgets/design_system.dart';
+import '../../core/theme/app_theme.dart';
 
 /// Fase 8 (UC15 fechado) — "Novo exercício"/editar: nome, descrição,
 /// grupo muscular, vídeo demonstrativo (opcional). O upload em si fica
@@ -69,24 +71,48 @@ class _ExerciseFormScreenState extends ConsumerState<ExerciseFormScreen> {
     });
     try {
       final repository = ref.read(exerciseRepositoryProvider);
-      if (_isEditing) {
+      final name = _nameController.text.trim();
+      final description = _descriptionController.text.trim();
+      var outcome = WriteOutcome.confirmed;
+      if (_pendingVideoBytes == null) {
+        // Só texto: não precisa de esperar pela rede para ficar guardado.
+        outcome = await writeOrQueue(
+          _isEditing
+              ? repository.updateExercise(
+                  exerciseId: widget.exercise!.id,
+                  name: name,
+                  description: description,
+                  category: _category!,
+                )
+              : repository.createExercise(
+                  name: name,
+                  description: description,
+                  category: _category!,
+                ),
+        );
+      } else if (_isEditing) {
         await repository.updateExercise(
           exerciseId: widget.exercise!.id,
-          name: _nameController.text.trim(),
-          description: _descriptionController.text.trim(),
+          name: name,
+          description: description,
           category: _category!,
         );
         await _uploadPendingVideo(widget.exercise!.id);
       } else {
         final exerciseId = await repository.createExercise(
-          name: _nameController.text.trim(),
-          description: _descriptionController.text.trim(),
+          name: name,
+          description: description,
           category: _category!,
         );
         // O exercício já existe: agora sim o vídeo tem onde ficar.
         await _uploadPendingVideo(exerciseId);
       }
       if (!mounted) return;
+      if (outcome == WriteOutcome.queued) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(writeOutcomeMessage(outcome, confirmed: ''))),
+        );
+      }
       Navigator.of(context).pop();
     } catch (e) {
       setState(() => _error = userFacingError(e,
@@ -191,6 +217,16 @@ class _ExerciseFormScreenState extends ConsumerState<ExerciseFormScreen> {
             exerciseId: exerciseId,
             videoPath: path,
           );
+      // Só depois de o exercício apontar para o novo: por esta ordem,
+      // uma falha a meio deixa um ficheiro a mais, nunca um exercício
+      // sem vídeo.
+      final previous = widget.exercise?.videoPath;
+      if (previous != null && previous != path) {
+        await ref
+            .read(storageRepositoryProvider)
+            .deleteFile(previous)
+            .catchError((_) {});
+      }
     } finally {
       if (mounted) setState(() => _uploadingVideo = false);
     }
@@ -394,6 +430,7 @@ class _CategoryField extends ConsumerWidget {
       children: [
         Expanded(
           child: DropdownButtonFormField<String>(
+            style: AppTheme.fieldText,
             isExpanded: true,
             initialValue: selected,
             decoration: const InputDecoration(labelText: 'Categoria'),

@@ -87,35 +87,6 @@ class FirebaseSubscriptionRepository implements SubscriptionRepository {
   }
 
   @override
-  Future<bool> isEligibleForService({
-    required String memberId,
-    required String serviceId,
-  }) async {
-    final snapshot = await _subscriptions
-        .where('memberId', isEqualTo: memberId)
-        .where('status', isEqualTo: 'active')
-        .where('activeServiceIds', arrayContains: serviceId)
-        .limit(1)
-        .get();
-    return snapshot.docs.isNotEmpty;
-  }
-
-  @override
-  Future<String?> getGrantingPlanId({
-    required String memberId,
-    required String serviceId,
-  }) async {
-    final snapshot = await _subscriptions
-        .where('memberId', isEqualTo: memberId)
-        .where('status', isEqualTo: 'active')
-        .where('activeServiceIds', arrayContains: serviceId)
-        .limit(1)
-        .get();
-    if (snapshot.docs.isEmpty) return null;
-    return snapshot.docs.first.data()['planId'] as String?;
-  }
-
-  @override
   Stream<Set<String>> watchEligibleMemberIds(String serviceId) {
     return _subscriptions
         .where('status', isEqualTo: 'active')

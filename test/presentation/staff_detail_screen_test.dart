@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_saas/application/providers/admin_providers.dart';
 import 'package:gym_saas/application/providers/firebase_providers.dart';
+import 'package:gym_saas/application/providers/tenant_context_providers.dart';
+import 'package:gym_saas/domain/entities/app_user.dart';
 import 'package:gym_saas/domain/entities/role.dart';
 import 'package:gym_saas/domain/entities/staff_private_profile.dart';
 import 'package:gym_saas/domain/entities/staff_summary.dart';
@@ -153,5 +155,42 @@ void main() {
     expect(repository.lastUpdateStaffProfileCall?.staffId, 'staff_1');
     expect(repository.lastUpdateStaffProfileCall?.phone, '912345678');
     expect(repository.lastUpdateStaffProfileCall?.email, 'joao@example.com');
+  });
+
+  testWidgets('um Gestor não consegue desligar a própria conta',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // Ficava fora da app, e se fosse o único não havia quem o voltasse a
+    // ligar.
+    Future<SwitchListTile> interruptor(String uid) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(uid),
+          overrides: [
+            firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+            staffRepositoryProvider
+                .overrideWithValue(_FakeStaffRepository(staff)),
+            currentAppUserProvider.overrideWith(
+              (ref) => Stream.value(AppUser(
+                uid: uid,
+                tenantId: 't1',
+                roles: const {Role.manager},
+              )),
+            ),
+          ],
+          child: const MaterialApp(home: StaffDetailScreen(staff: staff)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.widget<SwitchListTile>(
+        find.widgetWithText(SwitchListTile, 'Conta ativa'),
+      );
+    }
+
+    expect((await interruptor('outro_gestor')).onChanged, isNotNull);
+    expect((await interruptor('staff_1')).onChanged, isNull);
   });
 }

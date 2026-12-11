@@ -165,8 +165,8 @@ class _ManagePaymentsScreenState extends ConsumerState<ManagePaymentsScreen> {
               ),
             const SizedBox(height: 4),
             const Text(
-              'Registo manual, sem gateway de pagamento — histórico '
-              'completo por membro através do ícone de histórico.',
+              'Marcas aqui quem pagou. O relógio abre o histórico de cada '
+              'aluno.',
               style: TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 12),

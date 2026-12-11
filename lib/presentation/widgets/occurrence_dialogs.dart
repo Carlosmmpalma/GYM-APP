@@ -6,6 +6,7 @@ import '../../domain/entities/session_occurrence.dart';
 import 'design_system.dart';
 import '../../core/utils/time_range.dart';
 import 'time_range_field.dart';
+import '../../core/utils/text_format.dart';
 
 /// Fase 8 (revisão geral) — estes dois diálogos existiam DUPLICADOS em
 /// `series_detail_screen.dart` (Fase 5) e `occurrence_detail_screen.dart`
@@ -223,7 +224,8 @@ class _AssignMemberDialogState extends ConsumerState<_AssignMemberDialog> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('$availableSlots vaga(s) disponível(eis).'),
+                  Text(
+                      '${plural(availableSlots, 'vaga disponível', 'vagas disponíveis')}.'),
                   if (widget.isExtra)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 4),

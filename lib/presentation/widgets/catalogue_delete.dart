@@ -77,8 +77,8 @@ Future<bool> confirmAndDeleteCatalogueEntry(
     context,
     title: 'Eliminar $name?',
     consequence: 'Isto elimina $label de vez. Só é possível se nada '
-        'depender dele — planos, aulas, subscrições. Se alguma coisa '
-        'depender, a app diz-te o quê e não elimina nada.',
+        'o estiver a usar — planos, aulas ou alunos. Se estiver, a app '
+        'diz-te o quê e não elimina nada.',
   );
   if (!confirmed || !context.mounted) return false;
 

@@ -18,8 +18,10 @@ import 'assessment_list_screen.dart';
 import 'book_training_screen.dart';
 import 'my_bookings_screen.dart';
 import 'my_training_plan_screen.dart';
+import '../widgets/class_name.dart';
+import '../../application/providers/modality_providers.dart';
 
-final _nextBookingFormat = DateFormat('EEE d MMM · HH:mm', 'pt_PT');
+final _nextBookingFormat = DateFormat('EEE, d MMM · HH:mm', 'pt_PT');
 
 /// Fase 10 (mockup "Início") — o ecrã que faltava por completo. Até aqui
 /// o Aluno entrava diretamente em "Marcar treino", e os atalhos para
@@ -279,9 +281,18 @@ class _NextBookingResolver extends ConsumerWidget {
     };
     final serviceName = nextBooking.kind == BookingKind.freeTraining
         ? 'Treino livre'
-        : servicesById[nextBooking.serviceId]?.name ??
-            nextBooking.serviceId ??
-            'Sessão';
+        : classNameOf(
+            // A marcação guarda o serviço mas não a modalidade, e é por
+            // ela que se conhece a aula. Uma leitura, só para esta.
+            modalityId: ref
+                .watch(occurrenceProvider(nextBooking.occurrenceId))
+                .valueOrNull
+                ?.modalityId,
+            serviceId: nextBooking.serviceId,
+            modalitiesById:
+                modalitiesByIdOf(ref.watch(modalitiesProvider).valueOrNull),
+            servicesById: servicesById,
+          );
 
     return PanelCard(
       child: Row(

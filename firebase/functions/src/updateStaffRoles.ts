@@ -11,7 +11,7 @@ const inputSchema = z.object({
   staffId: z.string().min(1),
   roles: z
     .array(z.enum(['manager', 'instructor']))
-    .min(1, 'Um membro do staff tem de ter pelo menos um papel.'),
+    .min(1, 'Quem é da equipa tem de ter pelo menos um papel.'),
 });
 
 /**
@@ -34,7 +34,7 @@ const inputSchema = z.object({
  * hora.
  */
 export const updateStaffRoles = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   await enforceRateLimit({
     uid: caller.uid,
     operation: 'updateStaffRoles',
@@ -67,7 +67,7 @@ export const updateStaffRoles = onCall(async (request) => {
   if (!snapshot.exists) {
     throw new HttpsError(
       'not-found',
-      'Este membro do staff não pertence a este ginásio.',
+      'Esta conta não pertence a este estúdio.',
     );
   }
 

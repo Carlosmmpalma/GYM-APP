@@ -39,7 +39,7 @@ const inputSchema = z.object({
  * é uma decisão explícita e devolve a vaga.
  */
 export const updateSubscriptionStatus = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   await enforceRateLimit({
     uid: caller.uid,
     operation: 'updateSubscriptionStatus',

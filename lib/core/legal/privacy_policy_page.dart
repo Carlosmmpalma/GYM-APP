@@ -86,45 +86,48 @@ String paginaDePrivacidade() {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Política de Privacidade — $kNomeDaApp</title>
 <meta name="description" content="Como a aplicação $kNomeDaApp, publicada por $kProgramador, trata os dados pessoais.">
-<link rel="icon" href="/ajuda/img/app-icone.png">
+<meta name="theme-color" content="#0B0B0C">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" href="/favicon.png">
 <style>
-  :root { color-scheme: light dark; }
+  /* A mesma cara da app e do resto das páginas, sempre escura. Havia uma
+     versão clara e uma escura, e na escura o cartão da identificação ficava
+     branco com letras brancas: ninguém lia quem publica a app. */
+  @font-face { font-family: Oswald; font-weight: 600; font-display: swap;
+    src: url(/assets/assets/fonts/Oswald-SemiBold.ttf); }
+  @font-face { font-family: Inter; font-display: swap;
+    src: url(/assets/assets/fonts/Inter-Regular.ttf); }
   body {
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 17px;
-    line-height: 1.65;
-    color: #1d1d1f;
-    background: #fff;
+    font: 17px/1.65 Inter, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #F3F1EC;
+    background: #0B0B0C;
   }
-  @media (prefers-color-scheme: dark) {
-    body { color: #ececec; background: #111; }
-    .ident { background: #1b1b1e; border-color: #333; }
-    .ident dt { color: #a9a9b0; }
-    h2 { border-color: #333; }
-  }
-  main { max-width: 720px; margin: 0 auto; padding: 32px 18px 80px; }
-  h1 { font-size: 28px; line-height: 1.25; margin: 0 0 6px; }
-  h2 { font-size: 20px; margin: 36px 0 8px; padding-top: 20px; border-top: 1px solid #ddd; }
-  .versao { color: #6b6b72; font-size: 14px; margin: 0 0 22px; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 80px; }
+  .logo { display: block; height: 64px; margin-bottom: 26px; }
+  h1, h2 { font-family: Oswald, Impact, sans-serif; font-style: italic; font-weight: 600; }
+  h1 { font-size: 32px; line-height: 1.15; margin: 0 0 6px; text-transform: uppercase; }
+  h2 { font-size: 21px; line-height: 1.3; margin: 36px 0 8px; padding-top: 22px; border-top: 1px solid #2B2B30; }
+  .versao { color: #9A9AA2; font-size: 14px; margin: 0 0 22px; }
   .ident {
-    border: 1px solid #ddd;
+    border: 1px solid #2B2B30;
     border-radius: 12px;
-    background: #f6f6f8;
+    background: #17171A;
     padding: 6px 20px;
-    margin: 18px 0 8px;
+    margin: 18px 0 22px;
   }
   .ident dl { margin: 0; }
   .ident div { padding: 10px 0; }
-  .ident div + div { border-top: 1px solid rgba(128,128,128,.25); }
-  .ident dt { font-size: 13px; color: #6b6b72; margin: 0 0 2px; }
-  .ident dd { margin: 0; font-weight: 600; word-break: break-word; }
-  a { color: #c4122a; }
+  .ident div + div { border-top: 1px solid #2B2B30; }
+  .ident dt { font-size: 13px; color: #9A9AA2; margin: 0 0 2px; }
+  .ident dd { margin: 0; overflow-wrap: anywhere; }
+  a { color: #FF6B78; }
   p { margin: 0 0 12px; }
 </style>
 </head>
 <body>
 <main>
+  <img class="logo" src="/assets/assets/branding/logo_wordmark.png" alt="NXT Performance Studio">
   <h1>Política de Privacidade</h1>
   <p class="versao">$kNomeDaApp · versão $kPrivacyPolicyVersion</p>
 
@@ -132,7 +135,7 @@ String paginaDePrivacidade() {
     <dl>
       <div><dt>Aplicação</dt><dd>${_html(kNomeDaApp)}</dd></div>
       <div><dt>Identificador da aplicação</dt><dd>$kIdentificadorDaApp</dd></div>
-      <div><dt>Disponível em</dt><dd>Google Play (Android) e Apple TestFlight / App Store (iOS)</dd></div>
+      <div><dt>Disponível em</dt><dd>Google Play (Android) e App Store (iPhone)</dd></div>
       <div><dt>Programador e editor da aplicação</dt><dd>${_html(kProgramador)}</dd></div>
       <div><dt>Responsável pelo tratamento dos dados dos alunos</dt><dd>${_html(kNomeDaApp)} (o estúdio)</dd></div>
       <div><dt>Contacto do programador</dt><dd><a href="mailto:$kContactoDoProgramador">$kContactoDoProgramador</a></dd></div>

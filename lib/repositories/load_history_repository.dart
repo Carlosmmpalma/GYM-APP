@@ -14,6 +14,17 @@ abstract class LoadHistoryRepository {
     required String exerciseId,
   });
 
+  /// Só o registo mais recente, para a linha "da última vez" do treino.
+  ///
+  /// Separado de [watchHistory] porque esse traz até 200 documentos — o
+  /// que o gráfico precisa. O treino ao vivo abre um destes POR
+  /// EXERCÍCIO, e na aula de grupo por aluno também: eram centenas de
+  /// documentos a descarregar para mostrar um número em cada cartão.
+  Stream<LoadHistoryEntry?> watchLatest({
+    required String memberId,
+    required String exerciseId,
+  });
+
   Future<void> addEntry({
     required String memberId,
     required String exerciseId,

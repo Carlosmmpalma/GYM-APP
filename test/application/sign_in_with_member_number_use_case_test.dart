@@ -33,7 +33,7 @@ class _FakeAuthRepository implements AuthRepository {
   Future<void> updatePassword(String newPassword) async {}
 
   @override
-  Future<void> sendPasswordResetEmail(String email) async {}
+  Future<void> sendPasswordReset(String email) async {}
 }
 
 void main() {

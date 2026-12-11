@@ -18,7 +18,7 @@ const _tenantId = 'tenant_test';
 class _MockFirebaseFunctions extends Mock implements FirebaseFunctions {}
 
 void main() {
-  group('getExercisesByIds', () {
+  group('watchExercisesByIds', () {
     late FakeFirebaseFirestore firestore;
     late FirebaseExerciseRepository repository;
 
@@ -45,7 +45,8 @@ void main() {
     test('devolve só os pedidos, não a biblioteca', () async {
       await seed(20);
 
-      final result = await repository.getExercisesByIds({'ex_3', 'ex_7'});
+      final result =
+          await repository.watchExercisesByIds({'ex_3', 'ex_7'}).first;
 
       expect(result.map((e) => e.id).toSet(), {'ex_3', 'ex_7'});
     });
@@ -55,7 +56,7 @@ void main() {
 
       // O caso real: o ecrã desenha-se antes de o plano chegar. Sem
       // esta guarda, cada abertura fazia uma query a pedir nada.
-      expect(await repository.getExercisesByIds({}), isEmpty);
+      expect(await repository.watchExercisesByIds({}).first, isEmpty);
     });
 
     test('mais de 30 ids são partidos em blocos', () async {
@@ -65,7 +66,10 @@ void main() {
       await seed(75);
       final ids = {for (var i = 0; i < 75; i++) 'ex_$i'};
 
-      final result = await repository.getExercisesByIds(ids);
+      final result = await repository
+          .watchExercisesByIds(ids)
+          // Cada bloco emite quando chega; o que conta é acabarem todos cá.
+          .firstWhere((list) => list.length == 75);
 
       expect(result.length, 75);
       expect(result.map((e) => e.id).toSet(), ids);
@@ -77,8 +81,8 @@ void main() {
       // sobre o resto.
       await seed(3);
 
-      final result =
-          await repository.getExercisesByIds({'ex_1', 'ex_inexistente'});
+      final result = await repository
+          .watchExercisesByIds({'ex_1', 'ex_inexistente'}).first;
 
       expect(result.map((e) => e.id).toSet(), {'ex_1'});
     });

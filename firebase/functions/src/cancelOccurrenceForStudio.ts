@@ -1,3 +1,4 @@
+import { tenantTimeZone } from './lib/timeZone';
 import { Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
@@ -27,7 +28,7 @@ const inputSchema = z.object({
  */
 export const cancelOccurrenceForStudio =
     onCall({ timeoutSeconds: 120 }, async (request) => {
-  const caller = requireManagerOrInstructor(request);
+  const caller = await requireManagerOrInstructor(request);
 
   const { occurrenceId } = parseInput(inputSchema, request.data);
 
@@ -68,12 +69,14 @@ export const cancelOccurrenceForStudio =
   // inscrito é notificado (UC11). Fora da transação, e sem poder
   // desfazer o cancelamento se falhar (ver `lib/notifications.ts`).
   if (result.memberIds.length > 0) {
-    const when = result.startAt ? describeOccurrence(result.startAt) : 'uma sessão marcada';
+    const when = result.startAt
+      ? `de ${describeOccurrence(result.startAt, await tenantTimeZone(tenantRef))}`
+      : 'que tinhas marcada';
     await notifyMembers(
       tenantRef,
       result.memberIds,
-      'Sessão cancelada',
-      `A sessão de ${when} foi cancelada pelo estúdio. A sessão volta ao teu limite semanal.`,
+      'Aula cancelada',
+      `A aula ${when} foi cancelada pelo estúdio. Não conta para o teu limite da semana.`,
     );
   }
 

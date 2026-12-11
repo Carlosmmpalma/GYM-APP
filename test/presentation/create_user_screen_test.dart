@@ -108,7 +108,7 @@ void main() {
       'rita@example.com',
     );
 
-    await tester.tap(find.text('Criar e gerar credenciais'));
+    await tester.tap(find.text('Criar conta'));
     await tester.pumpAndSettle();
 
     // Diálogo de credenciais (bloqueante) aparece — confirma e fecha.

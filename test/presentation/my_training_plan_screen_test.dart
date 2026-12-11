@@ -133,8 +133,8 @@ void main() {
         // O ecrã deixou de carregar a biblioteca inteira: pede só os
         // exercícios que o plano/histórico deste aluno referencia.
         exercisesByIdsProvider.overrideWith(
-          (ref, key) async =>
-              {for (final e in exerciseList ?? exercises) e.id: e},
+          (ref, key) => Stream.value(
+              {for (final e in exerciseList ?? exercises) e.id: e}),
         ),
         currentAppUserProvider.overrideWith(
           (ref) => Stream.value(

@@ -239,7 +239,7 @@ void main() {
     // dava para perceber que treino era, com várias sessões possíveis
     // de serviços diferentes na mesma lista (bug reportado).
     expect(find.text('Aula de Grupo'), findsOneWidget);
-    expect(find.text('1/1 vagas'), findsOneWidget);
+    expect(find.text('1 vaga'), findsOneWidget);
     expect(find.text('Marcar'), findsOneWidget);
 
     await tester.tap(find.text('Marcar'));
@@ -299,10 +299,12 @@ void main() {
         .doc('occ_2')
         .set({
       'serviceId': 'service_2',
-      'startAt': Timestamp.fromDate(
-          DateTime.now().add(const Duration(days: 1, hours: 2))),
+      // Sem horas a mais: depois das 22h caía no dia seguinte, e o ecrã
+      // só mostra um dia de cada vez.
+      'startAt':
+          Timestamp.fromDate(DateTime.now().add(const Duration(days: 1))),
       'endAt': Timestamp.fromDate(
-          DateTime.now().add(const Duration(days: 1, hours: 3))),
+          DateTime.now().add(const Duration(days: 1, hours: 1))),
       'capacity': 4,
       'status': 'scheduled',
       'activeBookingCount': 0,
@@ -367,10 +369,12 @@ void main() {
         .set({
       'serviceId': 'service_2',
       'modalityId': 'mod_hyrox',
-      'startAt': Timestamp.fromDate(
-          DateTime.now().add(const Duration(days: 1, hours: 2))),
+      // Sem horas a mais: depois das 22h caía no dia seguinte, e o ecrã
+      // só mostra um dia de cada vez.
+      'startAt':
+          Timestamp.fromDate(DateTime.now().add(const Duration(days: 1))),
       'endAt': Timestamp.fromDate(
-          DateTime.now().add(const Duration(days: 1, hours: 3))),
+          DateTime.now().add(const Duration(days: 1, hours: 1))),
       'capacity': 5,
       'status': 'scheduled',
       'activeBookingCount': 0,
@@ -382,19 +386,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Todas'), findsOneWidget);
-    expect(find.text('Pilates'), findsOneWidget);
-    expect(find.text('Hyrox'), findsOneWidget);
     expect(find.text('Sem sessões'), findsNothing);
 
-    // "Todas" mostra o horário completo.
-    expect(find.text('Aula de Grupo'), findsOneWidget);
-    expect(find.text('Hyrox Class'), findsOneWidget);
+    // "Todas" mostra o horário completo. Cada nome aparece duas vezes: no
+    // separador e na aula, que se chama pela modalidade e não pelo serviço.
+    expect(find.text('Pilates'), findsNWidgets(2));
+    expect(find.text('Hyrox'), findsNWidgets(2));
+    expect(find.text('Aula de Grupo'), findsNothing);
 
-    await tester.tap(find.text('Hyrox'));
+    await tester.tap(find.text('Hyrox').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Hyrox Class'), findsOneWidget);
-    expect(find.text('Aula de Grupo'), findsNothing);
+    expect(find.text('Hyrox'), findsNWidgets(2));
+    expect(find.text('Pilates'), findsOneWidget);
   });
 
   testWidgets('sem modalidades definidas não mostra separadores nenhuns',

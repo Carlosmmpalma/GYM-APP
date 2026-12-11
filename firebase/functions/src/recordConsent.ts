@@ -31,7 +31,7 @@ const inputSchema = z.object({
  * relação com o ginásio é laboral, não de cliente.
  */
 export const recordConsent = onCall(async (request) => {
-  const caller = requireAuthenticated(request);
+  const caller = await requireAuthenticated(request);
   // escrita pequena, mas append-only no consentLog — sem limite,
   // um ciclo enche a subcoleção
   await enforceRateLimit({

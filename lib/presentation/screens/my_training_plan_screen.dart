@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/providers/training_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/load_format.dart';
+import '../../core/utils/text_format.dart';
 import '../../domain/entities/exercise.dart';
 import '../../domain/entities/training_plan_entry.dart';
 import '../../domain/entities/training_workout.dart';
@@ -269,7 +271,9 @@ class _ExerciseRow extends StatelessWidget {
                 Text(name, style: const TextStyle(fontSize: 14)),
                 const SizedBox(height: 2),
                 Text(
-                  '${entry.sets} séries × ${entry.reps} reps'
+                  '${plural(entry.sets, 'série', 'séries')} × ${entry.reps}'
+                  // "até à falha" e "45s" não são repetições.
+                  '${RegExp(r'[a-zA-Z]').hasMatch(entry.reps) ? '' : ' reps'}'
                   '${entry.restSeconds != null ? ' · ${entry.restSeconds}s descanso' : ''}',
                   style: const TextStyle(color: AppColors.mute, fontSize: 12),
                 ),
@@ -286,7 +290,9 @@ class _ExerciseRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            entry.currentLoad != null ? '${entry.currentLoad} kg' : '—',
+            entry.currentLoad != null
+                ? '${formatLoad(entry.currentLoad!)} kg'
+                : '—',
             style: AppTheme.display(fontSize: 15, color: AppColors.red),
           ),
         ],

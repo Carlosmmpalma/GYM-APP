@@ -13,6 +13,7 @@ import 'assessment_list_screen.dart';
 import 'load_evolution_screen.dart';
 import 'workout_history_screen.dart';
 import '../../domain/entities/workout_session.dart';
+import '../../core/utils/text_format.dart';
 
 final _dayFormat = DateFormat('d MMM yyyy', 'pt_PT');
 final _shortDayFormat = DateFormat('d/M', 'pt_PT');
@@ -45,7 +46,7 @@ class MemberStatsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sessionsAsync = ref.watch(workoutSessionsProvider(member.uid));
     // Só os exercícios que aparecem nos treinos deste aluno. Ver a nota
-    // em `ExerciseRepository.getExercisesByIds`.
+    // em `ExerciseRepository.watchExercisesByIds`.
     final exercisesAsync = ref.watch(
       exercisesByIdsProvider(
         exerciseKeyFor(
@@ -187,7 +188,7 @@ class _SummaryRow extends StatelessWidget {
             Expanded(
               child: _Stat(
                 value: stats.volumeInWindow >= 1000
-                    ? '${(stats.volumeInWindow / 1000).toStringAsFixed(1)} t'
+                    ? '${formatDecimal(stats.volumeInWindow / 1000)} t'
                     : '${stats.volumeInWindow.toStringAsFixed(0)} kg',
                 label: 'volume\n(${stats.windowDays} dias)',
               ),
@@ -199,7 +200,7 @@ class _SummaryRow extends StatelessWidget {
                     ? '—'
                     : days == 0
                         ? 'hoje'
-                        : '$days d',
+                        : plural(days, 'dia', 'dias'),
                 label: 'desde o\núltimo treino',
                 // Duas semanas sem aparecer é o sinal a que vale a pena
                 // reagir — é a mesma régua do painel de retenção.
@@ -272,7 +273,7 @@ class _ConsistencyChart extends StatelessWidget {
                     child: Semantics(
                       label:
                           'Semana de ${_shortDayFormat.format(week.monday)}: '
-                          '${week.sessions} treino(s)',
+                          '${plural(week.sessions, 'treino', 'treinos')}',
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
@@ -313,7 +314,7 @@ class _ConsistencyChart extends StatelessWidget {
                 style: const TextStyle(color: AppColors.dim, fontSize: 10),
               ),
             ),
-            const SizedBox(width: 8),
+            const Spacer(),
             const Flexible(
               child: Text(
                 'esta semana',
@@ -521,14 +522,14 @@ class _AssessmentsSection extends ConsumerWidget {
             children: [
               _MeasureRow(
                 label: 'Peso',
-                value: '${current.peso.toStringAsFixed(1)} kg',
+                value: '${formatDecimal(current.peso)} kg',
                 delta:
                     assessments.length > 1 ? current.peso - first.peso : null,
                 unit: 'kg',
               ),
               _MeasureRow(
                 label: 'Massa gorda',
-                value: '${current.percentMassaGorda.toStringAsFixed(1)} %',
+                value: '${formatDecimal(current.percentMassaGorda)} %',
                 delta: assessments.length > 1
                     ? current.percentMassaGorda - first.percentMassaGorda
                     : null,
@@ -536,7 +537,7 @@ class _AssessmentsSection extends ConsumerWidget {
               ),
               _MeasureRow(
                 label: 'Massa muscular',
-                value: '${current.massaMuscular.toStringAsFixed(1)} kg',
+                value: '${formatDecimal(current.massaMuscular)} kg',
                 delta: assessments.length > 1
                     ? current.massaMuscular - first.massaMuscular
                     : null,
@@ -544,7 +545,7 @@ class _AssessmentsSection extends ConsumerWidget {
               ),
               _MeasureRow(
                 label: 'IMC',
-                value: current.imc.toStringAsFixed(1),
+                value: formatDecimal(current.imc),
                 delta: assessments.length > 1 ? current.imc - first.imc : null,
                 unit: '',
               ),
@@ -591,7 +592,7 @@ class _MeasureRow extends StatelessWidget {
           // instrutor.
           if (delta != null && delta!.abs() >= 0.1)
             Text(
-              '${delta! > 0 ? '+' : ''}${delta!.toStringAsFixed(1)}'
+              '${delta! > 0 ? '+' : ''}${formatDecimal(delta!)}'
               '${unit.isEmpty ? '' : ' $unit'}',
               style: const TextStyle(color: AppColors.mute, fontSize: 11),
             ),
@@ -605,4 +606,4 @@ class _MeasureRow extends StatelessWidget {
 
 String _kg(double value) => value == value.roundToDouble()
     ? '${value.toStringAsFixed(0)} kg'
-    : '${value.toStringAsFixed(1)} kg';
+    : '${formatDecimal(value)} kg';

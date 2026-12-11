@@ -53,6 +53,21 @@ class FirebaseLoadHistoryRepository implements LoadHistoryRepository {
   }
 
   @override
+  Stream<LoadHistoryEntry?> watchLatest({
+    required String memberId,
+    required String exerciseId,
+  }) {
+    return _history(memberId)
+        .where('exerciseId', isEqualTo: exerciseId)
+        .orderBy('recordedAt', descending: true)
+        .limit(1)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.isEmpty
+            ? null
+            : _fromDoc(memberId, snapshot.docs.first));
+  }
+
+  @override
   Future<void> addEntry({
     required String memberId,
     required String exerciseId,

@@ -61,7 +61,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pilates'), findsOneWidget);
-    expect(find.text('1 serviço(s)'), findsOneWidget);
+    expect(find.text('1 serviço'), findsOneWidget);
   });
 
   testWidgets('criar uma modalidade nova faz aparecer na lista',
@@ -78,7 +78,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hyrox'), findsOneWidget);
-    expect(find.text('0 serviço(s)'), findsOneWidget);
+    expect(find.text('0 serviços'), findsOneWidget);
   });
 
   testWidgets('abrir o detalhe e ligar o serviço grava serviceIds no Firestore',

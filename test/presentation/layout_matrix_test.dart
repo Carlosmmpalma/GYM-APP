@@ -542,6 +542,8 @@ final _casos = <_Caso>[
   _Caso('PrivacyPolicyScreen', () => const PrivacyPolicyScreen()),
   _Caso('ConsentScreen', () => const ConsentScreen()),
   _Caso('AccountBlockedScreen', () => const AccountBlockedScreen()),
+  _Caso('AccountBlockedScreen (equipa)',
+      () => const AccountBlockedScreen.deactivated()),
   _Caso(
     'ForcePasswordChangeScreen',
     () => const ForcePasswordChangeScreen(user: _instrutorUser),

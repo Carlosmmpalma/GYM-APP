@@ -17,15 +17,11 @@ import '../../domain/entities/app_user.dart';
 ///
 /// ## Porque pergunta antes
 ///
-/// Sair é barato para quem tem email e password à mão. Para um ALUNO
-/// não é: as contas são criadas pelo estúdio, o login é por número de
-/// sócio, e **não há recuperação self-service** — o próprio ecrã de
-/// login diz para contactar o Gestor. Um toque acidental aqui deixa a
-/// pessoa de fora até alguém do estúdio lhe repor a password.
-///
-/// Daí o aviso ser diferente consoante quem está a sair. Avisos iguais
-/// para situações desiguais são ruído; este diz à pessoa o que lhe vai
-/// custar voltar.
+/// Um toque acidental no canto obrigava a ir buscar o número de sócio e a
+/// password, que quase ninguém sabe de cor. O aviso diz à pessoa com que
+/// é que volta a entrar — e a um aluno lembra que a password se recupera
+/// sozinho. (Dizia o contrário, "só o estúdio a pode repor", o que deixou
+/// de ser verdade quando a recuperação por email passou a existir.)
 class LogoutButton extends ConsumerWidget {
   const LogoutButton({super.key});
 
@@ -64,8 +60,8 @@ class LogoutButton extends ConsumerWidget {
         content: Text(
           precisaDoEstudio
               ? 'Para voltar a entrar precisas do teu número de sócio e da '
-                  'password. Se não a tiveres à mão, só o estúdio a pode '
-                  'repor — não há recuperação automática para alunos.'
+                  'password. Se não a souberes, toca em "Esqueci-me da '
+                  'password" no ecrã de entrada.'
               : 'Para voltar a entrar precisas do teu email e password.',
         ),
         actions: [

@@ -108,6 +108,16 @@ class _FakeAssessmentRepository implements AssessmentRepository {
       throw UnimplementedError();
 }
 
+Future<void> escolherCondicaoFisica(WidgetTester tester) async {
+  final campos = find.byType(DropdownButtonFormField<String>);
+  for (var i = 0; i < 5; i++) {
+    await tester.tap(campos.at(i));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Boa').last);
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('pt_PT');
@@ -201,18 +211,25 @@ void main() {
 
     // IMC = 70 / 1.75² = 22.9 — pré-visualização de leitura, nunca um
     // campo de input.
-    expect(find.text('22.9'), findsOneWidget);
+    expect(find.text('22,9'), findsOneWidget);
 
-    await fill('% Massa Gorda', '20');
-    await fill('Massa Muscular (kg)', '30');
-    await fill('Gordura Visceral', '8');
-    await fill('Metabolismo Basal (kcal)', '1600');
-    await fill('% Água', '55');
-    await fill('Idade Metabólica', '28');
-    await fill('Pressão Arterial', '112/72');
-    await fill('Perímetro Cintura (cm)', '80');
-    await fill('Perímetro Abdominal (cm)', '85');
+    await fill('Massa gorda (%)', '20');
+    await fill('Massa muscular (kg)', '30');
+    await fill('Gordura visceral', '8');
+    await fill('Metabolismo basal (kcal)', '1600');
+    await fill('Água (%)', '55');
+    await fill('Idade metabólica', '28');
+    await fill('Pressão arterial', '112/72');
+    await fill('Perímetro da cintura (cm)', '80');
+    await fill('Perímetro abdominal (cm)', '85');
 
+    // Sem escolher a condição física não grava. Vinham os cinco em
+    // "Fraca", e ficavam na ficha do aluno notas que ninguém deu.
+    await tester.tap(find.text('Guardar avaliação'));
+    await tester.pumpAndSettle();
+    expect(repository.lastCreateCall, isNull);
+
+    await escolherCondicaoFisica(tester);
     await tester.tap(find.text('Guardar avaliação'));
     await tester.pumpAndSettle();
 
@@ -221,9 +238,7 @@ void main() {
     expect(repository.lastCreateCall?['idade'], 30);
     expect(repository.lastCreateCall?['peso'], 70.0);
     expect(repository.lastCreateCall?['pressaoArterial'], '112/72');
-    // Físicos têm um valor por omissão (primeiro dropdown) — não
-    // bloqueiam a gravação mesmo sem serem tocados.
-    expect(repository.lastCreateCall?['forcaMS'], isNotEmpty);
+    expect(repository.lastCreateCall?['forcaMS'], 'Boa');
   });
 
   testWidgets('a data começa em hoje e vai no pedido', (tester) async {
@@ -251,16 +266,17 @@ void main() {
     await fill('Idade', '30');
     await fill('Peso (kg)', '70');
     await fill('Altura (m)', '1.75');
-    await fill('% Massa Gorda', '20');
-    await fill('Massa Muscular (kg)', '30');
-    await fill('Gordura Visceral', '8');
-    await fill('Metabolismo Basal (kcal)', '1600');
-    await fill('% Água', '55');
-    await fill('Idade Metabólica', '28');
-    await fill('Pressão Arterial', '112/72');
-    await fill('Perímetro Cintura (cm)', '80');
-    await fill('Perímetro Abdominal (cm)', '85');
+    await fill('Massa gorda (%)', '20');
+    await fill('Massa muscular (kg)', '30');
+    await fill('Gordura visceral', '8');
+    await fill('Metabolismo basal (kcal)', '1600');
+    await fill('Água (%)', '55');
+    await fill('Idade metabólica', '28');
+    await fill('Pressão arterial', '112/72');
+    await fill('Perímetro da cintura (cm)', '80');
+    await fill('Perímetro abdominal (cm)', '85');
 
+    await escolherCondicaoFisica(tester);
     await tester.tap(find.text('Guardar avaliação'));
     await tester.pumpAndSettle();
 

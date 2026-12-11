@@ -14,6 +14,9 @@ import '../widgets/design_system.dart';
 import 'create_series_screen.dart';
 import 'occurrence_detail_screen.dart';
 import 'series_detail_screen.dart';
+import '../../application/providers/modality_providers.dart';
+import '../widgets/class_name.dart';
+import '../../domain/entities/modality.dart';
 
 const _weekdayNames = {
   DateTime.monday: 'Segunda',
@@ -115,30 +118,38 @@ class _ManageSeriesScreenState extends ConsumerState<ManageSeriesScreen> {
               return byDay != 0 ? byDay : a.startTime.compareTo(b.startTime);
             });
 
+          final modalitiesById =
+              modalitiesByIdOf(ref.watch(modalitiesProvider).valueOrNull);
           String nameOf(String serviceId) =>
-              servicesById[serviceId]?.name ?? serviceId;
+              servicesById[serviceId]?.name ?? 'Aula';
           String? instructorOf(String? uid) =>
               uid == null ? null : staffByUid[uid]?.name;
 
-          bool matchesFilters(String serviceId, String? instructorName,
+          bool matchesFilters(
+              String serviceId, String? modalityId, String? instructorName,
               [String extra = '']) {
             if (_serviceId != null && serviceId != _serviceId) return false;
             return searchMatchesAny(
-              [nameOf(serviceId), instructorName ?? '', extra],
+              [
+                nameOf(serviceId),
+                modalitiesById[modalityId]?.name ?? '',
+                instructorName ?? '',
+                extra,
+              ],
               _query,
             );
           }
 
           final visibleSeries = sorted
-              .where((s) => matchesFilters(s.serviceId,
+              .where((s) => matchesFilters(s.serviceId, s.modalityId,
                   instructorOf(s.instructorId), weekdayName(s.dayOfWeek)))
               .toList();
           final activeSeries = visibleSeries.where((s) => s.isActive).toList();
           final cancelledSeries =
               visibleSeries.where((s) => !s.isActive).toList();
           final visibleAdHoc = adHocOccurrences
-              .where((o) =>
-                  matchesFilters(o.serviceId, instructorOf(o.instructorId)))
+              .where((o) => matchesFilters(
+                  o.serviceId, o.modalityId, instructorOf(o.instructorId)))
               .toList();
 
           // Contagens por serviço para os chips — só serviços que
@@ -165,7 +176,7 @@ class _ManageSeriesScreenState extends ConsumerState<ManageSeriesScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: SearchField(
-                  hintText: 'Procurar por serviço, instrutor ou dia',
+                  hintText: 'Procurar aula, instrutor ou dia',
                   onChanged: (value) => setState(() => _query = value),
                 ),
               ),
@@ -195,6 +206,7 @@ class _ManageSeriesScreenState extends ConsumerState<ManageSeriesScreen> {
                         adHocOccurrences: visibleAdHoc,
                         servicesById: servicesById,
                         staffByUid: staffByUid,
+                        modalitiesById: modalitiesById,
                       ),
               ),
             ],
@@ -211,18 +223,24 @@ class _ManageSeriesScreenState extends ConsumerState<ManageSeriesScreen> {
     required List<SessionOccurrence> adHocOccurrences,
     required Map<String, Service> servicesById,
     required Map<String, StaffSummary> staffByUid,
+    required Map<String, Modality> modalitiesById,
   }) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         if (activeSeries.isNotEmpty) ...[
-          Text('Séries', style: Theme.of(context).textTheme.titleMedium),
+          Text('Todas as semanas',
+              style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           for (final series in activeSeries) ...[
             _SeriesTile(
               series: series,
-              serviceName:
-                  servicesById[series.serviceId]?.name ?? series.serviceId,
+              title: classNameOf(
+                modalityId: series.modalityId,
+                serviceId: series.serviceId,
+                modalitiesById: modalitiesById,
+                servicesById: servicesById,
+              ),
               instructorName: series.instructorId == null
                   ? null
                   : staffByUid[series.instructorId]?.name,
@@ -232,15 +250,18 @@ class _ManageSeriesScreenState extends ConsumerState<ManageSeriesScreen> {
         ],
         if (adHocOccurrences.isNotEmpty) ...[
           const SizedBox(height: 16),
-          Text('Sessões avulsas',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text('Só numa data', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           for (final occurrence in adHocOccurrences) ...[
             Card(
               child: ListTile(
                 title: Text(
-                  servicesById[occurrence.serviceId]?.name ??
-                      occurrence.serviceId,
+                  classNameOf(
+                    modalityId: occurrence.modalityId,
+                    serviceId: occurrence.serviceId,
+                    modalitiesById: modalitiesById,
+                    servicesById: servicesById,
+                  ),
                 ),
                 subtitle: Text(
                   '${seriesDateFormat.format(occurrence.startAt)} · '
@@ -267,8 +288,12 @@ class _ManageSeriesScreenState extends ConsumerState<ManageSeriesScreen> {
           for (final series in cancelledSeries) ...[
             _SeriesTile(
               series: series,
-              serviceName:
-                  servicesById[series.serviceId]?.name ?? series.serviceId,
+              title: classNameOf(
+                modalityId: series.modalityId,
+                serviceId: series.serviceId,
+                modalitiesById: modalitiesById,
+                servicesById: servicesById,
+              ),
               instructorName: series.instructorId == null
                   ? null
                   : staffByUid[series.instructorId]?.name,
@@ -284,19 +309,19 @@ class _ManageSeriesScreenState extends ConsumerState<ManageSeriesScreen> {
 class _SeriesTile extends StatelessWidget {
   const _SeriesTile({
     required this.series,
-    required this.serviceName,
+    required this.title,
     required this.instructorName,
   });
 
   final SessionSeries series;
-  final String serviceName;
+  final String title;
   final String? instructorName;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       child: ListTile(
-        title: Text(serviceName),
+        title: Text(title),
         subtitle: Text(
           '${_weekdayNames[series.dayOfWeek] ?? series.dayOfWeek} · '
           '${series.startTime} · ${series.capacityLabel}'

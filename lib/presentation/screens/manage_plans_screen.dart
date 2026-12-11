@@ -7,6 +7,7 @@ import '../widgets/design_system.dart';
 import 'plan_detail_screen.dart';
 import '../../repositories/catalogue_admin_repository.dart';
 import '../widgets/catalogue_delete.dart';
+import '../../core/utils/text_format.dart';
 
 /// UC26 — Ecrã Gestor: criar/editar Plans e Services (Fase 3).
 ///
@@ -64,7 +65,7 @@ class ManagePlansScreen extends ConsumerWidget {
                 child: ListTile(
                   title: Text(plan.name),
                   subtitle: Text(
-                    '${plan.currentPrice.toStringAsFixed(2)} ${plan.currency}'
+                    '${formatMoney(plan.currentPrice, currency: plan.currency)}'
                     '${plan.active ? '' : ' · inativo'}',
                   ),
                   trailing: Row(

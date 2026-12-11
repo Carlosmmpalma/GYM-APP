@@ -72,7 +72,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Premium'), findsOneWidget);
-    expect(find.text('59.90 EUR'), findsOneWidget);
+    expect(find.text('59,90 €'), findsOneWidget);
 
     // Confirma também que ficou realmente persistido no Firestore, não
     // só na UI otimista — lê diretamente a coleção.

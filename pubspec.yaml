@@ -3,7 +3,7 @@ description: >
   Gym SaaS — plataforma multi-tenant para ginásios.
   Ver Technical/Platform Foundation — Gym SaaS.md para a arquitetura de referência.
 publish_to: 'none'
-version: 1.0.4+6
+version: 1.0.5+7
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -40,6 +40,9 @@ dependencies:
   # pacote oficial do Flutter, suporta Web/mobile sem plugin extra.
   file_picker: ^8.1.2
   video_player: ^2.9.2
+  # A pasta onde ficam os vídeos já vistos (`VideoFileCache`). Já vinha
+  # atrás do `google_fonts`; aqui passa a ser dependência declarada.
+  path_provider: ^2.1.5
   google_fonts: ^8.2.1
   url_launcher: ^6.3.2
 
@@ -63,6 +66,15 @@ flutter:
     # web, para nunca serem mostrados: nenhum ecrã usa esse ficheiro, só
     # o gerador o lê, e o gerador lê-o do disco.
     - assets/branding/logo_wordmark.png
+    # As duas letras que o tema usa. O `google_fonts` procura-as aqui pelo
+    # NOME do ficheiro antes de as ir buscar à internet, por isso o nome
+    # não se muda. Sem elas, a primeira abertura descarregava-as da Google
+    # e, sem rede, a app aparecia com a letra do sistema. Uma variante nova
+    # no `app_theme.dart` precisa do ficheiro dela: há um teste que avisa.
+    - assets/fonts/Inter-Regular.ttf
+    - assets/fonts/Oswald-SemiBold.ttf
+    - assets/fonts/OFL-Inter.txt
+    - assets/fonts/OFL-Oswald.txt
 
 # Ícone da app (Fase 10). `app_icon.png` é o quadrado 1024x1024 do
 # estúdio; regerar com `dart run flutter_launcher_icons` sempre que o

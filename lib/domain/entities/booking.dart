@@ -166,6 +166,6 @@ class TooCloseToStartException implements Exception {
   final int minutesRequired;
 
   @override
-  String toString() =>
-      'É preciso marcar com pelo menos $minutesRequired minuto(s) de antecedência.';
+  String toString() => 'É preciso marcar com pelo menos $minutesRequired '
+      '${minutesRequired == 1 ? 'minuto' : 'minutos'} de antecedência.';
 }

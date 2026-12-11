@@ -49,7 +49,7 @@ const inputSchema = z.object({
  * remarcação neutra seria recusada por limite atingido.
  */
 export const rescheduleBooking = onCall(async (request) => {
-  const caller = requireManagerOrInstructor(request);
+  const caller = await requireManagerOrInstructor(request);
 
   const { fromOccurrenceId, toOccurrenceId, memberId } = parseInput(inputSchema, request.data);
 

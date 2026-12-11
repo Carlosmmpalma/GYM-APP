@@ -5,6 +5,7 @@ import '../../core/config/tenant_app_config.dart';
 import '../../domain/entities/app_user.dart';
 import '../../domain/entities/public_schedule.dart';
 import '../../domain/entities/studio_info.dart';
+import '../../domain/entities/studio_policies.dart';
 import '../../infrastructure/firebase/firebase_account_repository.dart';
 import '../../infrastructure/firebase/firebase_auth_repository.dart';
 import '../../infrastructure/firebase/firebase_public_schedule_repository.dart';
@@ -31,7 +32,11 @@ final firebaseAuthProvider = Provider<FirebaseAuth>((ref) {
 });
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return FirebaseAuthRepository(ref.watch(firebaseAuthProvider));
+  return FirebaseAuthRepository(
+    ref.watch(firebaseAuthProvider),
+    ref.watch(functionsProvider),
+    ref.watch(tenantAppConfigProvider).tenantId,
+  );
 });
 
 final tenantRepositoryProvider = Provider<TenantRepository>((ref) {
@@ -83,11 +88,23 @@ final currentAppUserProvider = StreamProvider<AppUser?>((ref) {
 /// UC22 — só faz sentido perguntar isto quando já há um [AppUser]
 /// resolvido. `autoDispose` porque isto só interessa durante o fluxo de
 /// login/AuthGate, não deve ficar em memória depois de decidido.
-final hasTemporaryPasswordProvider =
-    FutureProvider.autoDispose<bool>((ref) async {
+final hasTemporaryPasswordProvider = StreamProvider.autoDispose<bool>((ref) {
   final appUser = ref.watch(currentAppUserProvider).valueOrNull;
-  if (appUser == null) return false;
-  return ref.watch(accountRepositoryProvider).hasTemporaryPassword(appUser);
+  if (appUser == null) return Stream.value(false);
+  return ref
+      .watch(accountRepositoryProvider)
+      .watchHasTemporaryPassword(appUser);
+});
+
+/// Se o Gestor desligou a conta desta pessoa da equipa. Ver
+/// [AccountRepository.watchIsDeactivated].
+final isDeactivatedProvider = StreamProvider.autoDispose<bool>((ref) {
+  final appUser = ref.watch(currentAppUserProvider).valueOrNull;
+  // Nem chega a perguntar por um aluno: só a equipa é desligada assim.
+  if (appUser == null || !(appUser.isManager || appUser.isInstructor)) {
+    return Stream.value(false);
+  }
+  return ref.watch(accountRepositoryProvider).watchIsDeactivated(appUser);
 });
 
 final signInWithMemberNumberUseCaseProvider =
@@ -102,51 +119,61 @@ final completeTemporaryPasswordChangeUseCaseProvider =
   );
 });
 
-/// Fase 4 — "antecedência mínima para cancelar", único valor por
-/// tenant. `autoDispose` porque só interessa enquanto
-/// `TenantSettingsScreen` estiver aberto.
-final minCancellationNoticeHoursProvider =
-    FutureProvider.autoDispose<int>((ref) {
+/// As regras de marcação do estúdio. Uma subscrição só, partilhada por
+/// todos os providers abaixo — cada um fazia a sua leitura do mesmo
+/// documento, e cada uma esperava pela rede.
+///
+/// Depende da sessão porque as Rules também: sem isto, o listener cortado
+/// ao sair ficava em erro, e o utilizador seguinte herdava-o.
+///
+/// NÃO é `autoDispose`: os dois ecrãs de marcar leem isto, e refazê-lo a
+/// cada navegação entre separadores era uma leitura por toque numa
+/// definição que muda uma vez por ano.
+final bookingPolicyProvider = StreamProvider<BookingPolicy>((ref) {
+  ref.watch(currentAppUserProvider.select((user) => user.valueOrNull?.uid));
   final tenantId = ref.watch(tenantAppConfigProvider).tenantId;
-  return ref
-      .watch(tenantRepositoryProvider)
-      .getMinCancellationNoticeHours(tenantId);
+  return ref.watch(tenantRepositoryProvider).watchBookingPolicy(tenantId);
 });
 
-/// Fase 8 (auditoria funcional) — "antecedência mínima para marcar",
-/// irmã de [minCancellationNoticeHoursProvider] mas para o lado
-/// oposto do booking (marcar, não cancelar).
+/// Fase 4 — "antecedência mínima para cancelar", único valor por
+/// tenant.
+final minCancellationNoticeHoursProvider =
+    FutureProvider.autoDispose<int>((ref) async {
+  final policy = await ref.watch(bookingPolicyProvider.future);
+  return policy.minCancellationNoticeHours;
+});
+
 /// Fase 11 — o serviço que representa o treino livre neste estúdio.
 ///
 /// `null` = ainda não foi escolhido nas Definições. Os ecrãs de treino
 /// livre tratam esse caso dizendo o que falta, em vez de pedirem um
 /// serviço a cada passo — que era o que faziam antes.
 final freeTrainingServiceIdProvider =
-    FutureProvider.autoDispose<String?>((ref) {
-  final tenantId = ref.watch(tenantAppConfigProvider).tenantId;
-  return ref.watch(tenantRepositoryProvider).getFreeTrainingServiceId(tenantId);
+    FutureProvider.autoDispose<String?>((ref) async {
+  final policy = await ref.watch(bookingPolicyProvider.future);
+  return policy.freeTrainingServiceId;
 });
 
 /// Fase 11 — antecedência do lembrete da aula (`0` = desligado).
-final sessionReminderHoursProvider = FutureProvider.autoDispose<int>((ref) {
-  final tenantId = ref.watch(tenantAppConfigProvider).tenantId;
-  return ref.watch(tenantRepositoryProvider).getSessionReminderHours(tenantId);
-});
-
-/// Quantos dias para a frente o aluno consegue marcar. `0` = sem
-/// limite. Ver [TenantRepository.getBookingHorizonDays].
-///
-/// NÃO é `autoDispose`: os dois ecrãs de marcar leem-no, e recarregá-lo
-/// a cada navegação entre separadores era uma leitura por toque numa
-/// definição que muda uma vez por ano.
-final bookingHorizonDaysProvider = FutureProvider<int>((ref) {
-  final tenantId = ref.watch(tenantAppConfigProvider).tenantId;
-  return ref.watch(tenantRepositoryProvider).getBookingHorizonDays(tenantId);
-});
-
-final minBookingNoticeMinutesProvider = FutureProvider.autoDispose<int>((ref) {
+final sessionReminderHoursProvider = StreamProvider.autoDispose<int>((ref) {
   final tenantId = ref.watch(tenantAppConfigProvider).tenantId;
   return ref
       .watch(tenantRepositoryProvider)
-      .getMinBookingNoticeMinutes(tenantId);
+      .watchSessionReminderHours(tenantId);
+});
+
+/// Quantos dias para a frente o aluno consegue marcar. `0` = sem
+/// limite. Ver [TenantRepository.setBookingHorizonDays].
+final bookingHorizonDaysProvider = FutureProvider<int>((ref) async {
+  final policy = await ref.watch(bookingPolicyProvider.future);
+  return policy.bookingHorizonDays;
+});
+
+/// Fase 8 (auditoria funcional) — "antecedência mínima para marcar",
+/// irmã de [minCancellationNoticeHoursProvider] mas para o lado
+/// oposto do booking (marcar, não cancelar).
+final minBookingNoticeMinutesProvider =
+    FutureProvider.autoDispose<int>((ref) async {
+  final policy = await ref.watch(bookingPolicyProvider.future);
+  return policy.minBookingNoticeMinutes;
 });

@@ -38,7 +38,7 @@ const inputSchema = z.object({
  * conta com uma password que não anotou fica sem forma de entrar.
  */
 export const resetUserPassword = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   // Operação de balcão: repete-se poucas vezes por dia, e cada chamada
   // invalida a password de alguém.
   await enforceRateLimit({

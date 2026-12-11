@@ -12,6 +12,8 @@ import '../../domain/entities/training_plan_entry.dart';
 import '../../domain/entities/training_workout.dart';
 import '../widgets/design_system.dart';
 import 'add_plan_entry_screen.dart';
+import '../../core/utils/text_format.dart';
+import '../../core/utils/load_format.dart';
 
 /// Fase 8 (UC13, "Editor de plano" no mockup) — o Instrutor monta o
 /// plano de treino de UM membro, sempre a partir da biblioteca
@@ -174,7 +176,7 @@ class _WorkoutSection extends ConsumerWidget {
               ),
             ),
             Text(
-              '${entries.length} exercício(s)',
+              plural(entries.length, 'exercício', 'exercícios'),
               style: const TextStyle(color: AppColors.mute, fontSize: 11),
             ),
             PopupMenuButton<String>(
@@ -380,7 +382,7 @@ class _PlanEntryTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final details = [
       '${entry.sets} × ${entry.reps}',
-      if (entry.currentLoad != null) '${entry.currentLoad} kg',
+      if (entry.currentLoad != null) '${formatLoad(entry.currentLoad!)} kg',
       if (entry.restSeconds != null) '${entry.restSeconds}s descanso',
     ].join(' · ');
 

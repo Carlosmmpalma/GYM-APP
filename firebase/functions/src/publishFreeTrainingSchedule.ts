@@ -22,7 +22,7 @@ const inputSchema = z.object({
  * Idempotente: publicar uma semana já publicada não é erro.
  */
 export const publishFreeTrainingSchedule = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
 
   const { weekId } = parseInput(inputSchema, request.data);
 

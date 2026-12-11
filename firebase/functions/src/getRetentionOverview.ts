@@ -43,7 +43,7 @@ const inputSchema = z.object({
  */
 export const getRetentionOverview =
     onCall({ timeoutSeconds: 120 }, async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   // Esta é a função mais cara do projeto: percorre as sessões do mês e
   // lê as presenças de cada uma. Um ecrã com um bug de refrescamento,
   // ou alguém a carregar no "atualizar" em ciclo, custa leituras a

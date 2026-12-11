@@ -1,3 +1,4 @@
+import { plural } from './lib/plural';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { z } from 'zod';
@@ -61,7 +62,7 @@ const inputSchema = z.object({
  * `runBookingTransaction`), por isso não há nada para mover.
  */
 export const updateOccurrenceSchedule = onCall(async (request) => {
-  const caller = requireManagerOrInstructor(request);
+  const caller = await requireManagerOrInstructor(request);
   const input = parseInput(inputSchema, request.data ?? {});
 
   const startAt = new Date(input.startAt);
@@ -100,8 +101,8 @@ export const updateOccurrenceSchedule = onCall(async (request) => {
     if (input.capacity < bookingsSnap.size) {
       throw new HttpsError(
         'failed-precondition',
-        `Esta aula tem ${bookingsSnap.size} inscrito(s). Para reduzir a ` +
-          'lotação, tira primeiro quem sai.',
+        `Esta aula tem ${plural(bookingsSnap.size, 'pessoa inscrita', 'pessoas inscritas')}. ` +
+          'Para reduzir as vagas, tira primeiro quem sai.',
       );
     }
 

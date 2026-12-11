@@ -1,3 +1,4 @@
+import { plural } from './lib/plural';
 import { Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
@@ -48,15 +49,7 @@ const inputSchema = z.object({
  * Fase 2, não é decorativo).
  */
 export const createBooking = onCall(async (request) => {
-  const caller = requireAuthenticated(request);
-  // marcar 30 vezes num minuto não é uma pessoa a usar a app
-  await enforceRateLimit({
-    uid: caller.uid,
-    operation: 'createBooking',
-    maxCalls: 30,
-    windowSeconds: 60,
-  });
-
+  const caller = await requireAuthenticated(request);
   const { occurrenceId, memberId } = parseInput(inputSchema, request.data);
 
   if (memberId !== caller.uid) {
@@ -71,7 +64,21 @@ export const createBooking = onCall(async (request) => {
   const occurrenceRef = tenantRef.collection('sessionOccurrences').doc(occurrenceId);
   const bookingRef = occurrenceRef.collection('bookings').doc(memberId);
 
-  const occurrenceSnap = await occurrenceRef.get();
+  // Versão 1.0.5 — o que não depende um do outro vai ao mesmo tempo. Eram
+  // onze idas à base de dados em fila por marcação, com a pessoa a olhar
+  // para o botão. O limite de chamadas corre ao lado destas leituras, mas
+  // nada é ESCRITO sem ele ter passado.
+  const [, occurrenceSnap, policySnap] = await Promise.all([
+    // marcar 30 vezes num minuto não é uma pessoa a usar a app
+    enforceRateLimit({
+      uid: caller.uid,
+      operation: 'createBooking',
+      maxCalls: 30,
+      windowSeconds: 60,
+    }),
+    occurrenceRef.get(),
+    tenantRef.collection('config').doc('bookingPolicy').get(),
+  ]);
   if (!occurrenceSnap.exists) {
     throw new HttpsError('not-found', 'Esta sessão já não está disponível.');
   }
@@ -84,7 +91,6 @@ export const createBooking = onCall(async (request) => {
   // (`config/bookingPolicy`), campo irmão — só se aplica aqui
   // (self-service): atribuição manual por Instrutor/Gestor
   // (`assignMembersToOccurrence.ts`) nunca passa por isto.
-  const policySnap = await tenantRef.collection('config').doc('bookingPolicy').get();
   const minNoticeMinutes =
     (policySnap.data()?.minBookingNoticeMinutes as number | undefined) ?? 0;
   // A outra ponta da mesma janela: não marcar demasiado longe.
@@ -106,7 +112,7 @@ export const createBooking = onCall(async (request) => {
     if (startAt > limite) {
       throw new HttpsError(
         'failed-precondition',
-        `Só é possível marcar com ${horizonDays} dia(s) de antecedência.`,
+        `Só podes marcar até ${plural(horizonDays, 'dia', 'dias')} antes.`,
         { reason: 'beyond-horizon', horizonDays },
       );
     }
@@ -116,16 +122,8 @@ export const createBooking = onCall(async (request) => {
   if (minNoticeMinutes > 0 && minutesUntilStart < minNoticeMinutes) {
     throw new HttpsError(
       'failed-precondition',
-      `É preciso marcar com pelo menos ${minNoticeMinutes} minuto(s) de antecedência.`,
+      `É preciso marcar pelo menos ${plural(minNoticeMinutes, 'minuto', 'minutos')} antes.`,
       { reason: 'too-close-to-start', minutesRequired: minNoticeMinutes },
-    );
-  }
-
-  const eligibility = await resolveEligibility(tenantRef, memberId, serviceId);
-  if (!eligibility) {
-    throw new HttpsError(
-      'permission-denied',
-      'Não tens um plano ativo que dê acesso a este serviço.',
     );
   }
 
@@ -134,17 +132,28 @@ export const createBooking = onCall(async (request) => {
   // substituiu a que existia antes (`exclusiveGroup`).
   //
   // Antes da transação de propósito: é uma leitura, e falhar aqui não
-  // toca em contador nenhum.
+  // toca em contador nenhum. Perguntada ao mesmo tempo que o plano, mas
+  // a falta de plano continua a ser a primeira recusa a dar.
   const endAt = (occurrenceData.endAt as Timestamp | undefined)?.toDate();
-  if (endAt) {
-    const sobreposta = await encontrarSobreposicao(firestore, tenantRef, {
-      memberId,
-      inicio: startAt,
-      fim: endAt,
-      excluirOccurrenceId: occurrenceId,
-    });
-    if (sobreposta) throw erroDeSobreposicao(sobreposta);
+  const [eligibility, sobreposta] = await Promise.all([
+    resolveEligibility(tenantRef, memberId, serviceId),
+    endAt
+      ? encontrarSobreposicao(firestore, tenantRef, {
+          memberId,
+          inicio: startAt,
+          fim: endAt,
+          excluirOccurrenceId: occurrenceId,
+        })
+      : null,
+  ]);
+  if (!eligibility) {
+    throw new HttpsError(
+      'permission-denied',
+      'Não tens um plano ativo que dê acesso a este serviço.',
+    );
   }
+
+  if (sobreposta) throw erroDeSobreposicao(sobreposta);
 
   // Uma transação que esgota as tentativas sobe daqui como uma exceção
   // qualquer, e o Firebase embrulha-a em `internal` — ao aluno chega uma
@@ -201,7 +210,7 @@ export const createBooking = onCall(async (request) => {
     case 'usage-limit':
       throw new HttpsError(
         'resource-exhausted',
-        `Já atingiste o limite semanal deste serviço (${result.used}/${result.limit}).`,
+        `Já usaste tudo o que o teu plano dá por semana (${result.used} de ${result.limit}).`,
         { reason: 'usage-limit', used: result.used, limit: result.limit },
       );
   }

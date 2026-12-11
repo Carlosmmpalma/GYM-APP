@@ -3,13 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/utils/firebase_error_text.dart';
+import '../../core/utils/offline_write.dart';
 import '../../application/providers/tenant_context_providers.dart';
 import '../../application/providers/training_providers.dart';
 import '../../domain/entities/assessment.dart';
 import '../../domain/entities/member_summary.dart';
 import '../widgets/unsaved_changes_guard.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/text_format.dart';
 
 const _forcaOptions = ['Fraca', 'Média', 'Boa', 'Muito boa'];
+
+/// O valor já gravado, como se escreve: "70", "1,75". Vinha "70.0".
+/// Não arredonda: o que aqui aparece é o que volta a ser gravado.
+String _number(double? value) => value == null
+    ? ''
+    : value.toString().replaceFirst(RegExp(r'\.0$'), '').replaceFirst('.', ',');
 
 /// Fase 8 (UC04/UC14) — "os 17 campos definidos no documento, sem
 /// exceção" (mockup). [assessment] `null` → criar (`AssessmentFormScreen`
@@ -36,27 +45,27 @@ class _AssessmentFormScreenState extends ConsumerState<AssessmentFormScreen> {
   late final _idadeController =
       TextEditingController(text: widget.assessment?.idade.toString() ?? '');
   late final _pesoController =
-      TextEditingController(text: widget.assessment?.peso.toString() ?? '');
+      TextEditingController(text: _number(widget.assessment?.peso));
   late final _alturaController =
-      TextEditingController(text: widget.assessment?.altura.toString() ?? '');
+      TextEditingController(text: _number(widget.assessment?.altura));
   late final _percentMassaGordaController = TextEditingController(
-      text: widget.assessment?.percentMassaGorda.toString() ?? '');
-  late final _massaMuscularController = TextEditingController(
-      text: widget.assessment?.massaMuscular.toString() ?? '');
-  late final _gorduraVisceralController = TextEditingController(
-      text: widget.assessment?.gorduraVisceral.toString() ?? '');
-  late final _metabolismoBasalController = TextEditingController(
-      text: widget.assessment?.metabolismoBasal.toString() ?? '');
-  late final _percentAguaController = TextEditingController(
-      text: widget.assessment?.percentAgua.toString() ?? '');
+      text: _number(widget.assessment?.percentMassaGorda));
+  late final _massaMuscularController =
+      TextEditingController(text: _number(widget.assessment?.massaMuscular));
+  late final _gorduraVisceralController =
+      TextEditingController(text: _number(widget.assessment?.gorduraVisceral));
+  late final _metabolismoBasalController =
+      TextEditingController(text: _number(widget.assessment?.metabolismoBasal));
+  late final _percentAguaController =
+      TextEditingController(text: _number(widget.assessment?.percentAgua));
   late final _idadeMetabolicaController = TextEditingController(
       text: widget.assessment?.idadeMetabolica.toString() ?? '');
   late final _pressaoArterialController =
       TextEditingController(text: widget.assessment?.pressaoArterial ?? '');
-  late final _perimetroCinturaController = TextEditingController(
-      text: widget.assessment?.perimetroCintura.toString() ?? '');
+  late final _perimetroCinturaController =
+      TextEditingController(text: _number(widget.assessment?.perimetroCintura));
   late final _perimetroAbdominalController = TextEditingController(
-      text: widget.assessment?.perimetroAbdominal.toString() ?? '');
+      text: _number(widget.assessment?.perimetroAbdominal));
 
   /// Todos os campos de texto, para o aviso de saída sem gravar.
   late final List<TextEditingController> _allControllers = [
@@ -93,18 +102,20 @@ class _AssessmentFormScreenState extends ConsumerState<AssessmentFormScreen> {
     for (var i = 0; i < _allControllers.length; i++) {
       if (_allControllers[i].text != _initialValues[i]) return true;
     }
-    return _forcaMS != (widget.assessment?.forcaMS ?? _forcaOptions.first) ||
-        _forcaMI != (widget.assessment?.forcaMI ?? _forcaOptions.first) ||
-        _forcaCore != (widget.assessment?.forcaCore ?? _forcaOptions.first);
+    return _forcaMS != widget.assessment?.forcaMS ||
+        _forcaMI != widget.assessment?.forcaMI ||
+        _forcaCore != widget.assessment?.forcaCore ||
+        _flexibilidade != widget.assessment?.flexibilidade ||
+        _resistencia != widget.assessment?.resistencia;
   }
 
-  late String _forcaMS = widget.assessment?.forcaMS ?? _forcaOptions.first;
-  late String _forcaMI = widget.assessment?.forcaMI ?? _forcaOptions.first;
-  late String _forcaCore = widget.assessment?.forcaCore ?? _forcaOptions.first;
-  late String _flexibilidade =
-      widget.assessment?.flexibilidade ?? _forcaOptions.first;
-  late String _resistencia =
-      widget.assessment?.resistencia ?? _forcaOptions.first;
+  /// Sem valor à partida. Vinham todos em "Fraca", e quem não lhes tocasse
+  /// gravava cinco notas que nunca deu — na ficha de saúde do aluno.
+  late String? _forcaMS = widget.assessment?.forcaMS;
+  late String? _forcaMI = widget.assessment?.forcaMI;
+  late String? _forcaCore = widget.assessment?.forcaCore;
+  late String? _flexibilidade = widget.assessment?.flexibilidade;
+  late String? _resistencia = widget.assessment?.resistencia;
 
   /// Hoje ao criar; a data que lá está ao editar.
   late DateTime _data = widget.assessment?.createdAt ?? DateTime.now();
@@ -185,55 +196,66 @@ class _AssessmentFormScreenState extends ConsumerState<AssessmentFormScreen> {
     setState(() => _saving = true);
     final staffUid = ref.read(currentAppUserProvider).valueOrNull?.uid ?? '';
     try {
+      // Sem `writeOrQueue`, com má rede o botão rodava para sempre: a
+      // avaliação já estava guardada no telemóvel, mas o instrutor não
+      // tinha como saber, e ou desistia ou a registava outra vez.
+      final repository = ref.read(assessmentRepositoryProvider);
+      final Future<void> write;
       if (_isEditing) {
-        await ref.read(assessmentRepositoryProvider).updateAssessment(
-              memberId: widget.member.uid,
-              assessmentId: widget.assessment!.id,
-              updatedBy: staffUid,
-              data: _data,
-              idade: _int(_idadeController),
-              peso: _num(_pesoController),
-              altura: _num(_alturaController),
-              percentMassaGorda: _num(_percentMassaGordaController),
-              massaMuscular: _num(_massaMuscularController),
-              gorduraVisceral: _num(_gorduraVisceralController),
-              metabolismoBasal: _num(_metabolismoBasalController),
-              percentAgua: _num(_percentAguaController),
-              idadeMetabolica: _int(_idadeMetabolicaController),
-              pressaoArterial: _pressaoArterialController.text.trim(),
-              perimetroCintura: _num(_perimetroCinturaController),
-              perimetroAbdominal: _num(_perimetroAbdominalController),
-              forcaMS: _forcaMS,
-              forcaMI: _forcaMI,
-              forcaCore: _forcaCore,
-              flexibilidade: _flexibilidade,
-              resistencia: _resistencia,
-            );
+        write = repository.updateAssessment(
+          memberId: widget.member.uid,
+          assessmentId: widget.assessment!.id,
+          updatedBy: staffUid,
+          data: _data,
+          idade: _int(_idadeController),
+          peso: _num(_pesoController),
+          altura: _num(_alturaController),
+          percentMassaGorda: _num(_percentMassaGordaController),
+          massaMuscular: _num(_massaMuscularController),
+          gorduraVisceral: _num(_gorduraVisceralController),
+          metabolismoBasal: _num(_metabolismoBasalController),
+          percentAgua: _num(_percentAguaController),
+          idadeMetabolica: _int(_idadeMetabolicaController),
+          pressaoArterial: _pressaoArterialController.text.trim(),
+          perimetroCintura: _num(_perimetroCinturaController),
+          perimetroAbdominal: _num(_perimetroAbdominalController),
+          forcaMS: _forcaMS!,
+          forcaMI: _forcaMI!,
+          forcaCore: _forcaCore!,
+          flexibilidade: _flexibilidade!,
+          resistencia: _resistencia!,
+        );
       } else {
-        await ref.read(assessmentRepositoryProvider).createAssessment(
-              memberId: widget.member.uid,
-              instructorId: staffUid,
-              data: _data,
-              idade: _int(_idadeController),
-              peso: _num(_pesoController),
-              altura: _num(_alturaController),
-              percentMassaGorda: _num(_percentMassaGordaController),
-              massaMuscular: _num(_massaMuscularController),
-              gorduraVisceral: _num(_gorduraVisceralController),
-              metabolismoBasal: _num(_metabolismoBasalController),
-              percentAgua: _num(_percentAguaController),
-              idadeMetabolica: _int(_idadeMetabolicaController),
-              pressaoArterial: _pressaoArterialController.text.trim(),
-              perimetroCintura: _num(_perimetroCinturaController),
-              perimetroAbdominal: _num(_perimetroAbdominalController),
-              forcaMS: _forcaMS,
-              forcaMI: _forcaMI,
-              forcaCore: _forcaCore,
-              flexibilidade: _flexibilidade,
-              resistencia: _resistencia,
-            );
+        write = repository.createAssessment(
+          memberId: widget.member.uid,
+          instructorId: staffUid,
+          data: _data,
+          idade: _int(_idadeController),
+          peso: _num(_pesoController),
+          altura: _num(_alturaController),
+          percentMassaGorda: _num(_percentMassaGordaController),
+          massaMuscular: _num(_massaMuscularController),
+          gorduraVisceral: _num(_gorduraVisceralController),
+          metabolismoBasal: _num(_metabolismoBasalController),
+          percentAgua: _num(_percentAguaController),
+          idadeMetabolica: _int(_idadeMetabolicaController),
+          pressaoArterial: _pressaoArterialController.text.trim(),
+          perimetroCintura: _num(_perimetroCinturaController),
+          perimetroAbdominal: _num(_perimetroAbdominalController),
+          forcaMS: _forcaMS!,
+          forcaMI: _forcaMI!,
+          forcaCore: _forcaCore!,
+          flexibilidade: _flexibilidade!,
+          resistencia: _resistencia!,
+        );
       }
+      final outcome = await writeOrQueue(write);
       if (!mounted) return;
+      if (outcome == WriteOutcome.queued) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(writeOutcomeMessage(outcome, confirmed: ''))),
+        );
+      }
       Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
@@ -266,16 +288,18 @@ class _AssessmentFormScreenState extends ConsumerState<AssessmentFormScreen> {
   }
 
   Widget _dropdownField(
-      String label, String value, ValueChanged<String?> onChanged) {
+      String label, String? value, ValueChanged<String?> onChanged) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: DropdownButtonFormField<String>(
+        style: AppTheme.fieldText,
         isExpanded: true,
         initialValue: value,
         decoration: InputDecoration(labelText: label),
         items: _forcaOptions
             .map((o) => DropdownMenuItem(value: o, child: Text(o)))
             .toList(),
+        validator: (v) => v == null ? 'Obrigatório' : null,
         onChanged: onChanged,
       ),
     );
@@ -310,17 +334,19 @@ class _AssessmentFormScreenState extends ConsumerState<AssessmentFormScreen> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: InputDecorator(
-                    decoration: const InputDecoration(labelText: 'IMC (Auto)'),
-                    child: Text(_previewImc.toStringAsFixed(1)),
+                    decoration: const InputDecoration(
+                        labelText: 'IMC (calculado sozinho)'),
+                    child: Text(
+                        _previewImc > 0 ? formatDecimal(_previewImc) : '—'),
                   ),
                 ),
-                _numberField(_percentMassaGordaController, '% Massa Gorda'),
-                _numberField(_massaMuscularController, 'Massa Muscular (kg)'),
-                _numberField(_gorduraVisceralController, 'Gordura Visceral'),
+                _numberField(_percentMassaGordaController, 'Massa gorda (%)'),
+                _numberField(_massaMuscularController, 'Massa muscular (kg)'),
+                _numberField(_gorduraVisceralController, 'Gordura visceral'),
                 _numberField(
-                    _metabolismoBasalController, 'Metabolismo Basal (kcal)'),
-                _numberField(_percentAguaController, '% Água'),
-                _numberField(_idadeMetabolicaController, 'Idade Metabólica',
+                    _metabolismoBasalController, 'Metabolismo basal (kcal)'),
+                _numberField(_percentAguaController, 'Água (%)'),
+                _numberField(_idadeMetabolicaController, 'Idade metabólica',
                     isInt: true),
                 const SizedBox(height: 8),
                 Text('Saúde', style: Theme.of(context).textTheme.titleSmall),
@@ -330,7 +356,7 @@ class _AssessmentFormScreenState extends ConsumerState<AssessmentFormScreen> {
                   child: TextFormField(
                     controller: _pressaoArterialController,
                     decoration: const InputDecoration(
-                      labelText: 'Pressão Arterial',
+                      labelText: 'Pressão arterial',
                       hintText: 'ex.: 112/72',
                     ),
                     validator: (v) =>
@@ -338,22 +364,23 @@ class _AssessmentFormScreenState extends ConsumerState<AssessmentFormScreen> {
                   ),
                 ),
                 _numberField(
-                    _perimetroCinturaController, 'Perímetro Cintura (cm)'),
+                    _perimetroCinturaController, 'Perímetro da cintura (cm)'),
                 _numberField(
-                    _perimetroAbdominalController, 'Perímetro Abdominal (cm)'),
+                    _perimetroAbdominalController, 'Perímetro abdominal (cm)'),
                 const SizedBox(height: 8),
-                Text('Físicos', style: Theme.of(context).textTheme.titleSmall),
+                Text('Condição física',
+                    style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 8),
-                _dropdownField(
-                    'Força MS', _forcaMS, (v) => setState(() => _forcaMS = v!)),
-                _dropdownField(
-                    'Força MI', _forcaMI, (v) => setState(() => _forcaMI = v!)),
-                _dropdownField('Força Core', _forcaCore,
-                    (v) => setState(() => _forcaCore = v!)),
+                _dropdownField('Força de braços', _forcaMS,
+                    (v) => setState(() => _forcaMS = v)),
+                _dropdownField('Força de pernas', _forcaMI,
+                    (v) => setState(() => _forcaMI = v)),
+                _dropdownField('Força do core', _forcaCore,
+                    (v) => setState(() => _forcaCore = v)),
                 _dropdownField('Flexibilidade', _flexibilidade,
-                    (v) => setState(() => _flexibilidade = v!)),
+                    (v) => setState(() => _flexibilidade = v)),
                 _dropdownField('Resistência', _resistencia,
-                    (v) => setState(() => _resistencia = v!)),
+                    (v) => setState(() => _resistencia = v)),
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: _saving ? null : _save,

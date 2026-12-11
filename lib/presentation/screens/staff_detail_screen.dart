@@ -17,6 +17,8 @@ import '../../repositories/catalogue_admin_repository.dart';
 import '../widgets/catalogue_delete.dart';
 import '../widgets/avatar_upload_button.dart';
 import '../widgets/person_avatar.dart';
+import '../widgets/role_label.dart';
+import '../../core/utils/text_format.dart';
 
 /// Detalhe de staff (Instrutor/Gestor): dados + toggle ativo/inativo.
 /// Mesmo raciocínio de `MemberDetailScreen` (desativar, nunca eliminar
@@ -38,6 +40,8 @@ class StaffDetailScreen extends ConsumerWidget {
             ) ??
         staff;
 
+    final isSelf =
+        ref.watch(currentAppUserProvider).valueOrNull?.uid == currentStaff.uid;
     return Scaffold(
       appBar: AppBar(
         title: Text(currentStaff.name),
@@ -91,8 +95,7 @@ class StaffDetailScreen extends ConsumerWidget {
                       Text(currentStaff.email),
                       const SizedBox(height: 4),
                       Text(
-                        'Papel: '
-                        '${currentStaff.roles.map((r) => r.name).join(', ')}',
+                        rolesLabel(currentStaff.roles),
                       ),
                     ],
                   );
@@ -175,16 +178,22 @@ class StaffDetailScreen extends ConsumerWidget {
           const SizedBox(height: 8),
           Card(
             child: SwitchListTile(
-              title: const Text('Staff ativo'),
+              title: const Text('Conta ativa'),
               subtitle: Text(
-                currentStaff.active
-                    ? 'Pode continuar a fazer login e a dar aulas/PT.'
-                    : 'Inativo — mantém o histórico (aulas dadas, etc.).'
-                        '${currentStaff.roles.contains(Role.instructor) ? ' As séries/sessões futuras dele já foram canceladas (UC24).' : ''}',
+                isSelf
+                    ? 'Não podes desativar a tua própria conta. Só outro '
+                        'gestor o pode fazer.'
+                    : currentStaff.active
+                        ? 'Faz parte da equipa. Se a desligares, a pessoa '
+                            'deixa de conseguir entrar na app.'
+                        : 'Desativada — a pessoa já não entra na app. O '
+                            'histórico mantém-se.'
+                            '${currentStaff.roles.contains(Role.instructor) ? ' As aulas futuras foram canceladas.' : ''}',
               ),
               value: currentStaff.active,
-              onChanged: (value) =>
-                  _toggleActive(context, ref, currentStaff, value),
+              onChanged: isSelf
+                  ? null
+                  : (value) => _toggleActive(context, ref, currentStaff, value),
             ),
           ),
           if (currentStaff.roles.contains(Role.instructor)) ...[
@@ -249,9 +258,8 @@ class StaffDetailScreen extends ConsumerWidget {
             const SectionLabel('Serviços que pode lecionar'),
             const SizedBox(height: 2),
             const Text(
-              'Isto AUTORIZA: o instrutor só consegue criar aulas dos '
-              'serviços marcados aqui, e o servidor recusa as outras. Sem '
-              'nenhum marcado, não cria aulas nenhumas.',
+              'Só consegue criar aulas dos serviços marcados aqui. Sem '
+              'nenhum marcado, não cria aulas.',
               style: TextStyle(color: AppColors.dim, fontSize: 11, height: 1.4),
             ),
             const SizedBox(height: 8),
@@ -328,15 +336,20 @@ class StaffDetailScreen extends ConsumerWidget {
     // sessões futuras; um Gestor puro não tem nada para cascatar.
     // Reativar nunca cascata (não faz sentido "des-cancelar" sessões
     // sozinho) — continua a escrita simples de sempre.
-    if (!active && isInstructor) {
+    // A pergunta faz-se nos dois casos: desligar tira o acesso à app.
+    if (!active) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (_) => AlertDialog(
-          title: const Text('Desativar instrutor?'),
+          title: const Text('Desativar conta?'),
           content: Text(
-            'As séries ativas e as sessões futuras de ${currentStaff.name} vão '
-            'ser canceladas automaticamente (UC24) — quem estiver inscrito '
-            'recupera a utilização semanal, como um cancelamento pelo estúdio.',
+            isInstructor
+                ? '${currentStaff.name} deixa de conseguir entrar na app, e '
+                    'todas as suas aulas futuras são canceladas. Quem estiver '
+                    'inscrito recebe um aviso, e essas aulas deixam de contar '
+                    'para o limite da semana.'
+                : '${currentStaff.name} deixa de conseguir entrar na app. '
+                    'Podes voltar a ativar a conta quando quiseres.',
           ),
           actions: [
             TextButton(
@@ -354,7 +367,9 @@ class StaffDetailScreen extends ConsumerWidget {
         ),
       );
       if (confirmed != true) return;
+    }
 
+    if (!active && isInstructor) {
       try {
         final summary = await ref
             .read(staffRepositoryProvider)
@@ -363,10 +378,8 @@ class StaffDetailScreen extends ConsumerWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Instrutor desativado — ${summary.seriesCancelled} série(s) e '
-              '${summary.occurrencesCancelled} sessão/sessões futura(s) '
-              'canceladas (${summary.bookingsCancelled} marcação(ões) '
-              'afetada(s)).',
+              'Instrutor desativado. ${plural(summary.occurrencesCancelled, 'aula cancelada', 'aulas canceladas')}, '
+              '${plural(summary.bookingsCancelled, 'marcação afetada', 'marcações afetadas')}.',
             ),
           ),
         );
@@ -392,7 +405,7 @@ class StaffDetailScreen extends ConsumerWidget {
         SnackBar(
             content: Text(userFacingError(e,
                 fallback:
-                    'Não foi possível atualizar o staff. Tenta outra vez.'))),
+                    'Não foi possível atualizar a conta. Tenta outra vez.'))),
       );
     }
   }
@@ -537,7 +550,7 @@ class _EditStaffProfileCardState extends ConsumerState<_EditStaffProfileCard> {
             const Padding(
               padding: EdgeInsets.only(top: 4),
               child: Text(
-                'Mudar o email muda também as credenciais de login deste staff.',
+                'Mudar o email muda também o email com que esta pessoa entra.',
                 style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic),
               ),
             ),

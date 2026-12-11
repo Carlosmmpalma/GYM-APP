@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
@@ -49,10 +50,12 @@ class FirebaseStorageRepository implements StorageRepository {
     required Uint8List bytes,
     required String contentType,
   }) async {
-    // Nome fixo ("video") em vez do nome original do ficheiro —
-    // simplifica substituir o vídeo de um exercício sem deixar
-    // ficheiros órfãos no Storage (mesmo path, sobrescreve sempre).
-    final path = 'tenants/$_tenantId/exercises/$exerciseId/video';
+    // Um nome novo por upload. Era fixo ("video"), o que tornava o
+    // caminho inútil como chave: quem já tivesse o vídeo guardado no
+    // telemóvel (`VideoFileCache`) continuava a ver o antigo depois de
+    // o estúdio o substituir. Quem chama apaga o anterior.
+    final version = DateTime.now().millisecondsSinceEpoch;
+    final path = 'tenants/$_tenantId/exercises/$exerciseId/video_$version';
     final ref = _storage.ref(path);
     await ref.putData(
       bytes,
@@ -65,9 +68,9 @@ class FirebaseStorageRepository implements StorageRepository {
         // seguinte. Um vídeo de 40 MB visto três vezes por 150 alunos
         // são 18 GB; com cache, são 6 GB.
         //
-        // 30 dias é seguro apesar de o caminho ser sempre o mesmo:
-        // substituir o vídeo gera um token de download novo, e portanto
-        // um URL novo, que a cache antiga não serve.
+        // 30 dias é seguro porque substituir o vídeo muda o caminho, e
+        // portanto o URL. (Isto serve só a web; nos telemóveis quem
+        // guarda é o `VideoFileCache`.)
         cacheControl: 'public, max-age=2592000',
       ),
     );
@@ -77,6 +80,16 @@ class FirebaseStorageRepository implements StorageRepository {
   @override
   Future<String> getDownloadUrl(String path) {
     return _storage.ref(path).getDownloadURL();
+  }
+
+  @override
+  Future<void> downloadToFile(String path, String localPath) async {
+    await _storage.ref(path).writeToFile(File(localPath));
+  }
+
+  @override
+  Future<String?> getContentType(String path) async {
+    return (await _storage.ref(path).getMetadata()).contentType;
   }
 
   @override

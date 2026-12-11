@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/firebase_error_text.dart';
+import '../../core/utils/offline_write.dart';
 import '../../application/providers/plan_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -80,14 +81,20 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      await ref.read(memberRepositoryProvider).updateOwnContact(
-            memberId: widget.member.uid,
-            phone: _phoneController.text.trim(),
-            email: _emailController.text.trim(),
-          );
+      final outcome = await writeOrQueue(
+        ref.read(memberRepositoryProvider).updateOwnContact(
+              memberId: widget.member.uid,
+              phone: _phoneController.text.trim(),
+              email: _emailController.text.trim(),
+            ),
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Perfil atualizado.')),
+        SnackBar(
+          content: Text(
+            writeOutcomeMessage(outcome, confirmed: 'Perfil atualizado.'),
+          ),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
@@ -164,7 +171,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
           'e estado da conta são geridos pelo estúdio.',
           style: TextStyle(color: AppColors.dim, fontSize: 11, height: 1.4),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
         TextField(
           controller: _phoneController,
           decoration: const InputDecoration(labelText: 'Telefone'),

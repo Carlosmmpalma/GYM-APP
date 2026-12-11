@@ -135,9 +135,7 @@ class FreeTrainingSlotDetailScreen extends ConsumerWidget {
       if (!context.mounted) return;
       final ok = results.values.where((v) => v).length;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content:
-                Text('$ok de ${results.length} atribuído(s) com sucesso.')),
+        SnackBar(content: Text('$ok de ${results.length} inscritos.')),
       );
     } catch (e) {
       if (!context.mounted) return;

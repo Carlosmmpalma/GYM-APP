@@ -41,6 +41,14 @@ class AuthGate extends ConsumerWidget {
     final screenAsync = ref.watch(gateScreenProvider);
     final appUser = ref.watch(currentAppUserProvider).valueOrNull;
 
+    // Desligado com a app aberta: os ecrãs que estavam por cima deste têm
+    // de sair, senão a explicação ficava escondida atrás deles.
+    ref.listen(gateScreenProvider, (_, next) {
+      if (next.valueOrNull == GateScreen.deactivated) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    });
+
     return screenAsync.when(
       loading: () => const Scaffold(
         body: Center(child: CircularProgressIndicator()),
@@ -68,6 +76,7 @@ class AuthGate extends ConsumerWidget {
             : ForcePasswordChangeScreen(user: appUser),
         GateScreen.consent => const ConsentScreen(),
         GateScreen.blocked => const AccountBlockedScreen(),
+        GateScreen.deactivated => const AccountBlockedScreen.deactivated(),
         GateScreen.home => const HomeScreen(),
       },
     );

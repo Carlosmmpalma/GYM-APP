@@ -8,6 +8,8 @@ import '../../domain/entities/plan_service.dart';
 import '../../domain/entities/service.dart';
 import '../../domain/entities/usage_rule.dart';
 import '../widgets/design_system.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/text_format.dart';
 
 /// UC26 — detalhe de um Plan: dados gerais + gestão dos Services
 /// incluídos (com a respetiva [UsageRule]). Cada Service do tenant
@@ -54,7 +56,8 @@ class PlanDetailScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${currentPlan.currentPrice.toStringAsFixed(2)} ${currentPlan.currency}',
+                    formatMoney(currentPlan.currentPrice,
+                        currency: currentPlan.currency),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   if (currentPlan.description.isNotEmpty) ...[
@@ -112,7 +115,7 @@ class PlanDetailScreen extends ConsumerWidget {
               data: (planServices) {
                 if (services.isEmpty) {
                   return const Text(
-                    'Ainda não existe nenhum serviço ativo no tenant. Cria um '
+                    'Ainda não existe nenhum serviço ativo. Cria um '
                     'em Gestão → Serviços.',
                   );
                 }
@@ -173,7 +176,7 @@ class _ServiceTile extends ConsumerWidget {
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: () => _editUsage(context, ref),
-                  child: const Text('Editar regra de utilização'),
+                  child: const Text('Mudar o limite de aulas'),
                 ),
               ),
             ),
@@ -206,7 +209,6 @@ class _ServiceTile extends ConsumerWidget {
               usage: planService?.usage ?? const UsageRule.unlimited(),
             );
       }
-      ref.invalidate(planServicesProvider(planId));
       if (!context.mounted) return;
       await _syncSubscriptions(context, ref);
     } catch (e) {
@@ -254,10 +256,10 @@ class _ServiceTile extends ConsumerWidget {
       // A alteração ao plano em si passou; o que falhou foi propagá-la.
       // Dizer exatamente isso, porque a diferença importa.
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
-            'Plano atualizado, mas não foi possível propagar aos alunos '
-            'que já o têm: $e',
+            'Plano atualizado, mas os alunos que já o têm ficaram como '
+            'estavam. Tenta outra vez.',
           ),
         ),
       );
@@ -277,7 +279,6 @@ class _ServiceTile extends ConsumerWidget {
             enabled: true,
             usage: usage,
           );
-      ref.invalidate(planServicesProvider(planId));
       if (!context.mounted) return;
       await _syncSubscriptions(context, ref);
     } catch (e) {
@@ -317,7 +318,7 @@ class _UsageRuleDialogState extends State<_UsageRuleDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Regra de utilização'),
+      title: const Text('Limite de aulas'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -350,6 +351,7 @@ class _UsageRuleDialogState extends State<_UsageRuleDialog> {
             ),
             const SizedBox(height: 8),
             DropdownButtonFormField<UsagePeriod>(
+              style: AppTheme.fieldText,
               isExpanded: true,
               initialValue: _period,
               decoration: const InputDecoration(labelText: 'Período'),

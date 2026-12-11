@@ -98,7 +98,7 @@ void main() {
     expect(find.text('Quarta · 19:00 · Duo · cancelada'), findsOneWidget);
   });
 
-  testWidgets('tocar numa série abre o detalhe com o botão "Gerar agora"',
+  testWidgets('tocar numa série abre o detalhe com o botão "Criar próximas"',
       (tester) async {
     final firestore = await seedFirestore();
     await tester.pumpWidget(buildApp(firestore));
@@ -107,8 +107,8 @@ void main() {
     await tester.tap(find.text('Segunda · 18:00 · Grupo (6)'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Gerar agora'), findsOneWidget);
+    expect(find.text('Criar próximas'), findsOneWidget);
     expect(find.text('Cancelar série'), findsOneWidget);
-    expect(find.text('Série ativa'), findsOneWidget);
+    expect(find.text('Repete-se todas as semanas'), findsOneWidget);
   });
 }

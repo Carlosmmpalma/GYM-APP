@@ -23,8 +23,11 @@ class _ContaFalsa implements AccountRepository {
   bool rebenta = false;
 
   @override
-  Future<bool> hasTemporaryPassword(AppUser user) async =>
-      passwordRecebida == null;
+  Stream<bool> watchHasTemporaryPassword(AppUser user) =>
+      Stream.value(passwordRecebida == null);
+
+  @override
+  Stream<bool> watchIsDeactivated(AppUser user) => Stream.value(false);
 
   @override
   Future<void> completeTemporaryPasswordChange(String newPassword) async {

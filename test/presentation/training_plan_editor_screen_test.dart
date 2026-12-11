@@ -182,7 +182,7 @@ void main() {
     expect(find.text('Agachamento com barra'), findsOneWidget);
     // Fase 11 — a linha ficou mais compacta para dar espaço ao descanso
     // e à nota, que agora também cabem aqui.
-    expect(find.text('4 × 8 · 60.0 kg'), findsOneWidget);
+    expect(find.text('4 × 8 · 60 kg'), findsOneWidget);
   });
 
   testWidgets(
@@ -261,7 +261,7 @@ void main() {
       expect(find.text('TREINO A — COSTAS'), findsOneWidget);
       expect(find.text('TREINO B — PERNAS'), findsOneWidget);
       // Cada treino conta só os seus.
-      expect(find.text('1 exercício(s)'), findsNWidgets(2));
+      expect(find.text('1 exercício'), findsNWidgets(2));
     });
 
     testWidgets('exercícios sem treino aparecem num grupo próprio',

@@ -8,6 +8,7 @@ import '../../domain/entities/staff_summary.dart';
 import '../widgets/design_system.dart';
 import 'create_user_screen.dart';
 import 'staff_detail_screen.dart';
+import '../widgets/role_label.dart';
 
 /// Ecrã Gestor: lista de staff (Instrutor/Gestor). Não existia nenhum
 /// repository/ecrã para isto antes — só `MemberRepository`/Alunos.
@@ -34,7 +35,7 @@ class _ManageStaffScreenState extends ConsumerState<ManageStaffScreen> {
     final staffAsync = ref.watch(staffProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Staff')),
+      appBar: AppBar(title: const Text('Equipa')),
       floatingActionButton: FloatingActionButton(
         onPressed: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const CreateUserScreen()),
@@ -49,11 +50,11 @@ class _ManageStaffScreenState extends ConsumerState<ManageStaffScreen> {
           if (staff.isEmpty) {
             return EmptyState(
               icon: Icons.badge_outlined,
-              title: 'Ainda não há staff',
-              message: 'Staff são os Instrutores e Gestores do ginásio. '
+              title: 'Ainda não há ninguém na equipa',
+              message: 'A equipa são os instrutores e gestores do ginásio. '
                   'Um Instrutor pode dar aulas, marcar presenças e criar '
                   'planos de treino; um Gestor tem acesso a tudo.',
-              actionLabel: 'Criar o primeiro staff',
+              actionLabel: 'Criar a primeira conta',
               onAction: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const CreateUserScreen()),
               ),
@@ -108,7 +109,7 @@ class _ManageStaffScreenState extends ConsumerState<ManageStaffScreen> {
                     icon: Icons.search_off,
                     title: 'Nada encontrado',
                     message: _query.isEmpty
-                        ? 'Não há staff com este papel.'
+                        ? 'Ninguém na equipa tem este papel.'
                         : 'Ninguém corresponde a "$_query".',
                   ),
                 )
@@ -132,7 +133,7 @@ class _ManageStaffScreenState extends ConsumerState<ManageStaffScreen> {
           child: ListTile(
             title: Text(person.name),
             subtitle: Text(
-              '${person.roles.map((r) => r.name).join(', ')}'
+              '${rolesLabel(person.roles)}'
               '${person.active ? '' : ' · inativo'}',
             ),
             trailing: const Icon(Icons.chevron_right),

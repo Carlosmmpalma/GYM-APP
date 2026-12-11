@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -6,11 +8,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_saas/application/providers/booking_providers.dart';
 import 'package:gym_saas/application/providers/firebase_providers.dart';
+import 'package:gym_saas/application/providers/plan_providers.dart';
 import 'package:gym_saas/application/providers/tenant_context_providers.dart';
 import 'package:gym_saas/core/config/tenant_app_config.dart';
 import 'package:gym_saas/domain/entities/app_user.dart';
 import 'package:gym_saas/domain/entities/booking.dart';
 import 'package:gym_saas/domain/entities/role.dart';
+import 'package:gym_saas/domain/entities/usage_rule.dart';
 import 'package:gym_saas/presentation/screens/my_bookings_screen.dart';
 import 'package:gym_saas/repositories/booking_repository.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -26,6 +30,8 @@ const _tenantId = 'tenant_test';
 // mock nunca invocado chega, o ecrã não chama nenhuma Cloud Function
 // de atribuição.
 class _MockFirebaseFunctions extends Mock implements FirebaseFunctions {}
+
+class _MockBookingRepository extends Mock implements BookingRepository {}
 
 // Fase 4 — cancelBooking passou a Cloud Function (ver nota equivalente
 // em book_training_screen_test.dart sobre porque um fake que mexe
@@ -212,11 +218,141 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Cancelar marcação?'), findsOneWidget);
-    expect(find.text('A vaga fica livre para outro membro.'), findsOneWidget);
+    expect(find.text('A vaga fica livre para outra pessoa.'), findsOneWidget);
 
     await tester.tap(find.text('Cancelar marcação'));
     await tester.pumpAndSettle();
 
     expect(find.text('Sem marcações'), findsOneWidget);
+  });
+
+  testWidgets(
+      'diz o que aconteceu mesmo que a marcação saia da lista antes da resposta',
+      (tester) async {
+    // O que acontece em produção: o servidor grava o cancelamento, o
+    // listener tira o cartão do ecrã, e só depois é que a função responde
+    // (ainda foi ver a lista de espera).
+    final resposta = Completer<bool>();
+    final marcacoes = StreamController<List<Booking>>();
+    addTearDown(marcacoes.close);
+    final repository = _MockBookingRepository();
+    when(() => repository.cancelBooking(
+          occurrenceId: any(named: 'occurrenceId'),
+          memberId: any(named: 'memberId'),
+        )).thenAnswer((_) => resposta.future);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tenantAppConfigProvider.overrideWithValue(
+            const TenantAppConfig(tenantId: _tenantId),
+          ),
+          firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+          functionsProvider.overrideWithValue(_MockFirebaseFunctions()),
+          bookingRepositoryProvider.overrideWithValue(repository),
+          currentAppUserProvider.overrideWith((ref) => Stream.value(
+                const AppUser(
+                    uid: 'member_1', tenantId: _tenantId, roles: {Role.member}),
+              )),
+          myBookingsProvider.overrideWith((ref) => marcacoes.stream),
+        ],
+        child: const MaterialApp(home: Scaffold(body: MyBookingsScreen())),
+      ),
+    );
+    marcacoes.add([
+      Booking(
+        id: 'member_1',
+        occurrenceId: 'occ_1',
+        memberId: 'member_1',
+        status: BookingStatus.booked,
+        source: BookingSource.self,
+        isExtra: false,
+        createdAt: DateTime.now(),
+        startAt: DateTime.now().add(const Duration(days: 2)),
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancelar marcação'));
+    await tester.pump();
+
+    marcacoes.add(const []);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Sem marcações'), findsOneWidget);
+
+    resposta.complete(true);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.textContaining('Já não conta'), findsOneWidget);
+  });
+
+  group('o aviso antes de cancelar', () {
+    const appUser =
+        AppUser(uid: 'member_1', tenantId: _tenantId, roles: {Role.member});
+
+    Future<void> openDialog(
+      WidgetTester tester, {
+      required Future<int> notice,
+      required UsageRule rule,
+    }) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tenantAppConfigProvider.overrideWithValue(
+              const TenantAppConfig(tenantId: _tenantId),
+            ),
+            firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+            functionsProvider.overrideWithValue(_MockFirebaseFunctions()),
+            currentAppUserProvider.overrideWith((ref) => Stream.value(appUser)),
+            minCancellationNoticeHoursProvider.overrideWith((ref) => notice),
+            applicableUsageRuleProvider.overrideWith((ref, args) => rule),
+            myBookingsProvider.overrideWith(
+              (ref) => Stream.value([
+                Booking(
+                  id: 'member_1',
+                  occurrenceId: 'occ_1',
+                  memberId: 'member_1',
+                  status: BookingStatus.booked,
+                  source: BookingSource.self,
+                  isExtra: false,
+                  createdAt: DateTime.now(),
+                  serviceId: 'service_1',
+                  startAt: DateTime.now().add(const Duration(hours: 3)),
+                ),
+              ]),
+            ),
+          ],
+          child: const MaterialApp(home: Scaffold(body: MyBookingsScreen())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+    }
+
+    const limited = UsageRule.limited(limit: 2, period: UsagePeriod.week);
+
+    testWidgets('abre no toque, mesmo com a rede calada', (tester) async {
+      final notice = Completer<int>();
+      await openDialog(tester, notice: notice.future, rule: limited);
+
+      expect(find.text('Cancelar marcação?'), findsOneWidget);
+      expect(find.textContaining('A confirmar se a'), findsOneWidget);
+
+      // E completa-se sozinho quando a resposta chega.
+      notice.complete(12);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('continua a contar'), findsOneWidget);
+    });
+
+    testWidgets('dentro do prazo, diz que a utilização é devolvida',
+        (tester) async {
+      await openDialog(tester, notice: Future.value(1), rule: limited);
+
+      expect(find.textContaining('deixa de contar'), findsOneWidget);
+    });
   });
 }

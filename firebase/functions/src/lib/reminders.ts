@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 
-import { notifyMembers } from './notifications';
+import { describeOccurrence, notifyMembers } from './notifications';
+import { tenantTimeZone } from './timeZone';
 
 /**
  * Fase 11 — lembrete antes da aula.
@@ -85,25 +86,17 @@ export async function sendSessionRemindersForTenant(params: {
     const memberIds = bookings.docs.map((doc) => doc.get('memberId') as string);
     if (memberIds.length === 0) continue;
 
-    // Sem hora absoluta, de propósito: o runtime não sabe o fuso do
-    // aluno (ver `describeOccurrence` em `notifications.ts`), e uma
-    // hora errada metade do ano seria pior do que nenhuma. "Daqui a
-    // cerca de N horas" é verdade em qualquer fuso.
     const startAt = (
       occurrence.get('startAt') as FirebaseFirestore.Timestamp
     ).toDate();
-    const hoursUntil = Math.max(
-      1,
-      Math.round((startAt.getTime() - now.getTime()) / 3600_000),
-    );
+    const when = describeOccurrence(startAt, await tenantTimeZone(tenantRef));
 
     const result = await notifyMembers(
       tenantRef,
       memberIds,
-      'Tens treino marcado',
-      `A tua sessão é daqui a cerca de ${hoursUntil} ${
-        hoursUntil === 1 ? 'hora' : 'horas'
-      }. Se já não puderes vir, cancela na app para libertares o lugar.`,
+      'Tens aula marcada',
+      `A tua aula é ${when}. Se já não puderes vir, cancela na app para ` +
+        'libertares o lugar.',
     );
     notified += result.targets;
     void result.sent;

@@ -26,6 +26,8 @@ import 'group_workout_screen.dart';
 import 'send_notification_screen.dart';
 import '../widgets/catalogue_delete.dart';
 import '../../repositories/catalogue_admin_repository.dart';
+import '../widgets/class_name.dart';
+import '../../core/utils/text_format.dart';
 
 /// Fase 6 — "detalhe da aula" (mockup: inscritos + presença/UC10-A +
 /// sessão extra/UC08-A + remarcar/UC10-B + editar/cancelar/UC18).
@@ -81,6 +83,12 @@ class OccurrenceDetailScreen extends ConsumerWidget {
                   .toList();
           final isScheduled =
               occurrence.status == SessionOccurrenceStatus.scheduled;
+          final nome = classNameOf(
+            modalityId: occurrence.modalityId,
+            serviceId: occurrence.serviceId,
+            modalitiesById: modalitiesById,
+            servicesById: servicesById,
+          );
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -92,14 +100,16 @@ class OccurrenceDetailScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        servicesById[occurrence.serviceId]?.name ??
-                            occurrence.serviceId,
+                        nome,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 4),
                       Text(seriesDateFormat.format(occurrence.startAt)),
                       if (occurrence.modalityId != null)
-                        Text(modalitiesById[occurrence.modalityId]?.name ?? ''),
+                        Text(
+                          servicesById[occurrence.serviceId]?.name ?? '',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       if (occurrence.instructorId != null)
                         Text(staffByUid[occurrence.instructorId]?.name ?? ''),
                       const SizedBox(height: 4),
@@ -175,9 +185,7 @@ class OccurrenceDetailScreen extends ConsumerWidget {
                               MaterialPageRoute(
                                 builder: (_) => GroupWorkoutScreen(
                                   occurrenceId: occurrence.id,
-                                  title: servicesById[occurrence.serviceId]
-                                          ?.name ??
-                                      'Aula',
+                                  title: nome,
                                 ),
                               ),
                             ),
@@ -217,7 +225,7 @@ class OccurrenceDetailScreen extends ConsumerWidget {
                             : () => _assignMember(context, ref, occurrence,
                                 isExtra: false),
                         icon: const Icon(Icons.person_add_alt_outlined),
-                        label: const Text('Adicionar membro'),
+                        label: const Text('Adicionar'),
                       ),
                     ),
                   ],
@@ -229,7 +237,7 @@ class OccurrenceDetailScreen extends ConsumerWidget {
                       : () => _assignMember(context, ref, occurrence,
                           isExtra: true),
                   icon: const Icon(Icons.add_circle_outline),
-                  label: const Text('+ Sessão extra'),
+                  label: const Text('Sessão extra'),
                 ),
               ],
               const SizedBox(height: 24),
@@ -311,7 +319,7 @@ class OccurrenceDetailScreen extends ConsumerWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-              '${result.memberIds.length} membro(s) removido(s), vaga reduzida.'),
+              '${plural(result.memberIds.length, 'pessoa removida', 'pessoas removidas')}. A aula ficou com ${plural(result.newCapacity, 'vaga', 'vagas')}.'),
         ),
       );
     } catch (e) {
@@ -329,12 +337,13 @@ class OccurrenceDetailScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Cancelar esta sessão?'),
+        title: const Text('Cancelar esta aula?'),
         content: Text(
           affectedCount > 0
-              ? '$affectedCount inscrito(s) serão cancelados e recuperam a '
-                  'utilização semanal desta sessão.'
-              : 'Não há ninguém inscrito nesta sessão.',
+              ? '${affectedCount == 1 ? 'Está 1 pessoa inscrita: recebe' : 'Estão $affectedCount pessoas inscritas: recebem'} '
+                  'um aviso, e a aula deixa de contar para o limite da '
+                  'semana.'
+              : 'Não há ninguém inscrito.',
         ),
         actions: [
           TextButton(
@@ -515,9 +524,9 @@ class OccurrenceDetailScreen extends ConsumerWidget {
         SnackBar(
           content: Text(
             failed == 0
-                ? '$assigned membro(s) atribuído(s)'
+                ? '${plural(assigned, 'pessoa inscrita', 'pessoas inscritas')}'
                     '${isExtra ? ' (sessão extra)' : ''}.'
-                : '$assigned atribuído(s), $failed não foi possível (sem vaga ou sem plano ativo).',
+                : '${plural(assigned, 'inscrita', 'inscritas')}; $failed não deu (sem vaga ou sem plano ativo).',
           ),
         ),
       );
@@ -585,8 +594,8 @@ class _ReduceSlotsDialogState extends State<_ReduceSlotsDialog> {
               const SizedBox(height: 12),
               if (required == 0)
                 const Text(
-                  'A nova capacidade não obriga a remover ninguém — usa "Editar '
-                  'esta ocorrência" em vez disto.',
+                  'Com este número ninguém tem de sair. Para só mudar as vagas, '
+                  'usa "Editar aula".',
                   style: TextStyle(fontStyle: FontStyle.italic),
                 )
               else ...[
@@ -755,7 +764,8 @@ class _BulkAttendanceState extends ConsumerState<_BulkAttendance> {
         SnackBar(
           content: Text(writeOutcomeMessage(
             outcome,
-            confirmed: '${pending.length} presença(s) registada(s).',
+            confirmed:
+                '${plural(pending.length, 'presença registada', 'presenças registadas')}.',
           )),
         ),
       );
@@ -937,7 +947,7 @@ class _MemberTile extends ConsumerWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text('${member?.name ?? booking.memberId} remarcado(a).')),
+            content: Text('${member?.name ?? 'Marcação'} — aula trocada.')),
       );
     } on RescheduleFailedException catch (e) {
       if (!context.mounted) return;

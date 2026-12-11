@@ -17,7 +17,8 @@ const inputSchema = z.object({
  * exclusiva do Gestor, ao contrário das operações do dia a dia sobre
  * uma sessão já criada). Três coisas, nesta ordem:
  *
- *   1. `staff/{id}.status = inactive`.
+ *   1. `staff/{id}.status = inactive`. É o que tira o acesso: ver
+ *      `onStaffStatusChanged`, `lib/callerContext.ts` e as Rules.
  *   2. Todas as `sessionSeries` deste instrutor com `status: active`
  *      passam a `cancelled` — deixam de gerar novas ocorrências (mesmo
  *      efeito de `SessionSeriesRepository.cancelSeries`, só que aqui
@@ -36,9 +37,18 @@ const inputSchema = z.object({
  */
 export const deactivateInstructor =
     onCall({ timeoutSeconds: 300 }, async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
 
   const { staffId } = parseInput(inputSchema, request.data);
+
+  // Desligar a própria conta deixava o Gestor fora da app, e se fosse o
+  // único não havia quem o voltasse a ligar.
+  if (staffId === caller.uid) {
+    throw new HttpsError(
+      'failed-precondition',
+      'Não podes desativar a tua própria conta. Pede a outro Gestor.',
+    );
+  }
 
   const firestore = getFirestore();
   const tenantRef = firestore.collection('tenants').doc(caller.tenantId);
@@ -46,7 +56,7 @@ export const deactivateInstructor =
 
   const staffSnap = await staffRef.get();
   if (!staffSnap.exists) {
-    throw new HttpsError('not-found', 'Staff não encontrado neste tenant.');
+    throw new HttpsError('not-found', 'Esta conta já não existe.');
   }
 
   // Passo 1+2 — staff inativo + séries dele canceladas, na mesma escrita.
@@ -113,10 +123,10 @@ export const deactivateInstructor =
     await notifyMembers(
       tenantRef,
       [...affectedMemberIds],
-      'Sessões canceladas',
-      'O instrutor destas sessões deixou de estar disponível. As tuas '
-        + 'marcações futuras com ele foram canceladas e voltaram ao teu '
-        + 'limite semanal.',
+      'Aulas canceladas',
+      'O instrutor destas aulas deixou de estar disponível. As tuas '
+        + 'marcações futuras foram canceladas e não contam para o teu '
+        + 'limite da semana.',
     );
   }
 

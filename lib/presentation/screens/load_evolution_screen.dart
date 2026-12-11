@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/load_history_entry.dart';
 import '../widgets/design_system.dart';
+import '../../core/utils/text_format.dart';
 
 final _dateFormat = DateFormat('d MMM yyyy', 'pt_PT');
 final _shortDateFormat = DateFormat('d/M', 'pt_PT');
@@ -196,7 +197,7 @@ class LoadEvolutionScreen extends ConsumerWidget {
 
 String _kg(double value) => value == value.roundToDouble()
     ? value.toStringAsFixed(0)
-    : value.toStringAsFixed(1);
+    : formatDecimal(value);
 
 class _DayRow extends StatelessWidget {
   const _DayRow({required this.day, required this.previous});

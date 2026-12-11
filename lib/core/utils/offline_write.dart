@@ -10,6 +10,14 @@ enum WriteOutcome {
   queued,
 }
 
+/// Quanto se espera pelo servidor durante um treino a decorrer.
+///
+/// Muito menos do que os 4 segundos por omissão: aqui há alguém de pé, ao
+/// lado de uma barra, e a escrita já está feita no telemóvel. Chega para
+/// uma recusa das Rules aparecer numa rede normal; numa rede fraca não se
+/// paga mais do que isto.
+const liveWriteTimeout = Duration(milliseconds: 800);
+
 /// Espera pela confirmação do servidor, mas não para sempre.
 ///
 /// Com a cache offline ligada (Fase 8), o `Future` de um `set()` ou

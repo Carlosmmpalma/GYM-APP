@@ -77,13 +77,17 @@ void main() {
     verify(() => auth.signOut()).called(1);
   });
 
-  testWidgets('ao ALUNO diz que só o estúdio repõe a password', (tester) async {
+  testWidgets('ao ALUNO diz que a password se recupera sozinho',
+      (tester) async {
     await tester.pumpWidget(_app(auth, papeis: {Role.member}));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.logout_outlined));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('só o estúdio a pode repor'), findsOneWidget);
+    // Dizia que só o estúdio a podia repor, já com a recuperação por email
+    // a funcionar no ecrã ao lado.
+    expect(find.textContaining('Esqueci-me da password'), findsOneWidget);
+    expect(find.textContaining('só o estúdio'), findsNothing);
   });
 
   testWidgets('ao GESTOR não diz isso — ele repõe a sua sozinho',
@@ -96,7 +100,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.logout_outlined));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('só o estúdio a pode repor'), findsNothing);
+    expect(find.textContaining('número de sócio'), findsNothing);
     expect(find.textContaining('email e password'), findsOneWidget);
   });
 }

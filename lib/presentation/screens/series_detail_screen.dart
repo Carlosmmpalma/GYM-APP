@@ -13,6 +13,10 @@ import 'manage_series_screen.dart';
 import 'occurrence_detail_screen.dart';
 import '../../repositories/catalogue_admin_repository.dart';
 import '../widgets/catalogue_delete.dart';
+import '../../application/providers/modality_providers.dart';
+import '../widgets/class_name.dart';
+import '../../core/utils/text_format.dart';
+import '../../domain/entities/service.dart';
 
 /// Fase 5 — "ajustar uma semana da série": resumo da [SessionSeries] +
 /// lista das ocorrências já materializadas (`seriesOccurrencesProvider`),
@@ -29,11 +33,16 @@ class SeriesDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final servicesAsync = ref.watch(servicesProvider);
     final occurrencesAsync = ref.watch(seriesOccurrencesProvider(series.id));
-    final servicesById = {
-      for (final s in servicesAsync.valueOrNull ?? const []) s.id: s,
+    final servicesById = <String, Service>{
+      for (final s in servicesAsync.valueOrNull ?? const <Service>[]) s.id: s,
     };
-    final serviceName =
-        servicesById[series.serviceId]?.name ?? series.serviceId;
+    final serviceName = classNameOf(
+      modalityId: series.modalityId,
+      serviceId: series.serviceId,
+      modalitiesById:
+          modalitiesByIdOf(ref.watch(modalitiesProvider).valueOrNull),
+      servicesById: servicesById,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -65,12 +74,18 @@ class SeriesDetailScreen extends ConsumerWidget {
                     '${series.durationMinutes} min · ${series.capacityLabel}',
                   ),
                   const SizedBox(height: 4),
-                  Text(series.isActive ? 'Série ativa' : 'Série cancelada'),
+                  Text(series.isActive
+                      ? 'Repete-se todas as semanas'
+                      : 'Cancelada — já não se repete'),
                   if (series.preAssignedMemberIds.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      '${series.preAssignedMemberIds.length} membro(s) pré-atribuído(s) '
-                      'a cada semana gerada.',
+                      series.preAssignedMemberIds.length == 1
+                          ? '1 pessoa fica inscrita todas as semanas, '
+                              'automaticamente.'
+                          : '${series.preAssignedMemberIds.length} pessoas '
+                              'ficam inscritas todas as semanas, '
+                              'automaticamente.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -86,7 +101,7 @@ class SeriesDetailScreen extends ConsumerWidget {
                   onPressed:
                       series.isActive ? () => _generateNow(context, ref) : null,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Gerar agora'),
+                  label: const Text('Criar próximas'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -102,7 +117,7 @@ class SeriesDetailScreen extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 24),
-          Text('Próximas ocorrências',
+          Text('Próximas aulas',
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 2),
           Text(
@@ -117,8 +132,8 @@ class SeriesDetailScreen extends ConsumerWidget {
             data: (occurrences) {
               if (occurrences.isEmpty) {
                 return const Text(
-                  'Não há nenhuma ocorrência futura desta série. Usa '
-                  '"Gerar agora" para materializar as próximas semanas.',
+                  'Ainda não há aulas futuras. São criadas todas as noites; '
+                  'para as ter já, toca em "Criar próximas".',
                   style: TextStyle(fontStyle: FontStyle.italic),
                 );
               }
@@ -140,16 +155,15 @@ class SeriesDetailScreen extends ConsumerWidget {
       await ref.read(sessionSeriesRepositoryProvider).generateNow();
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content:
-                Text('Geração pedida — confirma as novas ocorrências abaixo.')),
+        const SnackBar(content: Text('Aulas das próximas semanas criadas.')),
       );
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
             content: Text(userFacingError(e,
-                fallback: 'Não foi possível gerar. Tenta outra vez.'))),
+                fallback:
+                    'Não foi possível criar as aulas. Tenta outra vez.'))),
       );
     }
   }
@@ -160,8 +174,9 @@ class SeriesDetailScreen extends ConsumerWidget {
       builder: (_) => AlertDialog(
         title: const Text('Cancelar série?'),
         content: const Text(
-          'A série deixa de gerar novas ocorrências e as ocorrências futuras já '
-          'geradas são canceladas. Ocorrências passadas não são afetadas.',
+          'Esta aula deixa de se repetir, e as que já estavam marcadas para '
+          'as próximas semanas são canceladas. Quem estava inscrito recebe '
+          'um aviso. As aulas que já aconteceram não mudam.',
         ),
         actions: [
           TextButton(
@@ -210,7 +225,7 @@ class _OccurrenceTile extends ConsumerWidget {
         subtitle: Text(
           cancelled
               ? 'Cancelada'
-              : '${occurrence.activeBookingCount}/${occurrence.capacity} marcações — toca para ver inscritos',
+              : '${occurrence.activeBookingCount}/${occurrence.capacity} inscritos',
         ),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
@@ -232,7 +247,7 @@ class _OccurrenceTile extends ConsumerWidget {
                 },
                 itemBuilder: (_) => const [
                   PopupMenuItem(
-                      value: 'edit', child: Text('Editar esta ocorrência')),
+                      value: 'edit', child: Text('Editar só esta aula')),
                   PopupMenuItem(
                       value: 'assign', child: Text('Adicionar membro')),
                   PopupMenuItem(
@@ -247,11 +262,10 @@ class _OccurrenceTile extends ConsumerWidget {
     final result = await showEditOccurrenceDialog(
       context: context,
       occurrence: occurrence,
-      title: 'Editar esta ocorrência',
+      title: 'Editar só esta aula',
       // Nota de UX do UC17/UC19: numa série, tem de ficar sempre claro
       // que a alteração é só desta semana.
-      subtitle:
-          'Altera só esta semana — a série e as restantes ocorrências não mudam.',
+      subtitle: 'Altera só esta semana. As outras aulas ficam como estão.',
     );
     if (result == null) return;
     try {
@@ -277,16 +291,14 @@ class _OccurrenceTile extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Cancelar só esta ocorrência?'),
+        title: const Text('Cancelar só esta aula?'),
         content: occurrence.activeBookingCount > 0
             ? Text(
-                'Esta ocorrência tem ${occurrence.activeBookingCount} marcação(ões) ativa(s). '
-                'Cancelar aqui cancela essas marcações e devolve a utilização '
-                'semanal a cada membro — a série continua a gerar as próximas '
-                'semanas normalmente.',
+                '${occurrence.activeBookingCount == 1 ? 'Está 1 pessoa inscrita: recebe' : 'Estão ${occurrence.activeBookingCount} pessoas inscritas: recebem'} '
+                'um aviso, e a aula deixa de contar para o limite da semana. '
+                'As aulas das outras semanas não mudam.',
               )
-            : const Text(
-                'A série continua a gerar as próximas semanas normalmente.'),
+            : const Text('As aulas das outras semanas não mudam.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -378,8 +390,8 @@ class _OccurrenceTile extends ConsumerWidget {
         SnackBar(
           content: Text(
             failed == 0
-                ? '$assigned membro(s) atribuído(s).'
-                : '$assigned atribuído(s), $failed não foi possível (sem vaga ou sem plano ativo).',
+                ? '${plural(assigned, 'pessoa inscrita', 'pessoas inscritas')}.'
+                : '${plural(assigned, 'inscrita', 'inscritas')}; $failed não deu (sem vaga ou sem plano ativo).',
           ),
         ),
       );

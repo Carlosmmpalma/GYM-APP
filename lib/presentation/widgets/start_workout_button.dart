@@ -172,8 +172,8 @@ class StartWorkoutButton extends ConsumerWidget {
                 workoutName: chosen.name,
                 performedBy: performedBy,
               );
-      // Lê a sessão recém-criada em vez de a construir à mão: o
-      // `startedAt` é do servidor, e uma cópia local teria outra hora.
+      // Lê a sessão recém-criada em vez de a construir à mão: assim há
+      // um sítio só a saber que forma tem uma sessão.
       final session =
           await ref.read(activeWorkoutSessionProvider(memberId).future);
       if (!context.mounted) return;

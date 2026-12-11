@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../domain/entities/studio_policies.dart';
 import '../../domain/entities/tenant.dart';
 import '../../repositories/tenant_repository.dart';
 
@@ -32,11 +33,22 @@ class FirebaseTenantRepository implements TenantRepository {
           .doc('bookingPolicy');
 
   @override
-  Future<int> getMinCancellationNoticeHours(String tenantId) async {
-    final snapshot = await _bookingPolicyDoc(tenantId).get();
-    if (!snapshot.exists) return 0;
-    return (snapshot.data()?['minCancellationNoticeHours'] as num? ?? 0)
-        .toInt();
+  Stream<BookingPolicy> watchBookingPolicy(String tenantId) {
+    return _bookingPolicyDoc(tenantId).snapshots().map((snapshot) {
+      final data = snapshot.data() ?? const <String, dynamic>{};
+      int number(String field) => (data[field] as num? ?? 0).toInt();
+      final freeTraining = data['freeTrainingServiceId'] as String?;
+      return BookingPolicy(
+        minCancellationNoticeHours: number('minCancellationNoticeHours'),
+        minBookingNoticeMinutes: number('minBookingNoticeMinutes'),
+        bookingHorizonDays: number('bookingHorizonDays'),
+        // String vazia conta como não configurado — é o que fica se
+        // alguém limpar o campo em vez de o apagar.
+        freeTrainingServiceId: (freeTraining == null || freeTraining.isEmpty)
+            ? null
+            : freeTraining,
+      );
+    });
   }
 
   @override
@@ -50,13 +62,6 @@ class FirebaseTenantRepository implements TenantRepository {
   }
 
   @override
-  Future<int> getMinBookingNoticeMinutes(String tenantId) async {
-    final snapshot = await _bookingPolicyDoc(tenantId).get();
-    if (!snapshot.exists) return 0;
-    return (snapshot.data()?['minBookingNoticeMinutes'] as num? ?? 0).toInt();
-  }
-
-  @override
   Future<void> setMinBookingNoticeMinutes({
     required String tenantId,
     required int minutes,
@@ -64,13 +69,6 @@ class FirebaseTenantRepository implements TenantRepository {
     await _bookingPolicyDoc(tenantId).set({
       'minBookingNoticeMinutes': minutes,
     }, SetOptions(merge: true));
-  }
-
-  @override
-  Future<int> getBookingHorizonDays(String tenantId) async {
-    final snapshot = await _bookingPolicyDoc(tenantId).get();
-    if (!snapshot.exists) return 0;
-    return (snapshot.data()?['bookingHorizonDays'] as num? ?? 0).toInt();
   }
 
   @override
@@ -93,14 +91,15 @@ class FirebaseTenantRepository implements TenantRepository {
           .doc('notificationPolicy');
 
   @override
-  Future<int> getSessionReminderHours(String tenantId) async {
-    final snapshot = await _notificationPolicyDoc(tenantId).get();
-    // Mesmo default que a Cloud Function usa quando não há documento
-    // (`lib/reminders.ts`) — se divergissem, o ecrã mostrava um valor
-    // e o servidor usava outro.
-    if (!snapshot.exists) return 12;
-    if (snapshot.data()?['sessionRemindersEnabled'] == false) return 0;
-    return (snapshot.data()?['sessionReminderHours'] as num? ?? 12).toInt();
+  Stream<int> watchSessionReminderHours(String tenantId) {
+    return _notificationPolicyDoc(tenantId).snapshots().map((snapshot) {
+      // Mesmo default que a Cloud Function usa quando não há documento
+      // (`lib/reminders.ts`) — se divergissem, o ecrã mostrava um valor
+      // e o servidor usava outro.
+      if (!snapshot.exists) return 12;
+      if (snapshot.data()?['sessionRemindersEnabled'] == false) return 0;
+      return (snapshot.data()?['sessionReminderHours'] as num? ?? 12).toInt();
+    });
   }
 
   @override
@@ -114,16 +113,6 @@ class FirebaseTenantRepository implements TenantRepository {
       // horas de antecedência chegaria com a aula a começar.
       'sessionRemindersEnabled': hours > 0,
     }, SetOptions(merge: true));
-  }
-
-  @override
-  Future<String?> getFreeTrainingServiceId(String tenantId) async {
-    final snapshot = await _bookingPolicyDoc(tenantId).get();
-    if (!snapshot.exists) return null;
-    final value = snapshot.data()?['freeTrainingServiceId'] as String?;
-    // String vazia conta como não configurado — é o que fica se alguém
-    // limpar o campo em vez de o apagar.
-    return (value == null || value.isEmpty) ? null : value;
   }
 
   @override

@@ -67,7 +67,7 @@ void main() {
         // O ecrã deixou de carregar a biblioteca inteira: pede só os
         // exercícios que o plano/histórico deste aluno referencia.
         exercisesByIdsProvider.overrideWith(
-          (ref, key) async => {for (final e in _exercises) e.id: e},
+          (ref, key) => Stream.value({for (final e in _exercises) e.id: e}),
         ),
       ],
       child: const MaterialApp(home: MemberStatsScreen(member: _member)),
@@ -122,7 +122,7 @@ void main() {
     );
     expect(find.text('FORÇA'), findsOneWidget);
     // 1RM estimado: 80 × (1 + 5/30) = 93,3 kg.
-    expect(find.text('93.3 kg'), findsOneWidget);
+    expect(find.text('93,3 kg'), findsOneWidget);
   });
 
   testWidgets('um exercício sem carga aparece sem 1RM inventado',
@@ -205,9 +205,9 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('72.0 kg'), findsOneWidget);
+    expect(find.text('72,0 kg'), findsOneWidget);
     // Perdeu 3 kg — mostrado sem juízo de valor na cor: ganhar peso é o
     // objetivo de quem treina para massa.
-    expect(find.text('-3.0 kg'), findsOneWidget);
+    expect(find.text('-3,0 kg'), findsOneWidget);
   });
 }

@@ -1,3 +1,4 @@
+import { plural } from './lib/plural';
 import { Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
@@ -28,15 +29,7 @@ const inputSchema = z.object({
  * bloqueia LEITURA de semanas não publicadas.
  */
 export const bookFreeTrainingSlot = onCall(async (request) => {
-  const caller = requireAuthenticated(request);
-  // mesmo raciocínio de createBooking
-  await enforceRateLimit({
-    uid: caller.uid,
-    operation: 'bookFreeTrainingSlot',
-    maxCalls: 30,
-    windowSeconds: 60,
-  });
-
+  const caller = await requireAuthenticated(request);
   const { weekId, slotId, memberId } = parseInput(inputSchema, request.data);
 
   if (memberId !== caller.uid) {
@@ -49,12 +42,23 @@ export const bookFreeTrainingSlot = onCall(async (request) => {
   const slotRef = scheduleRef.collection('slots').doc(slotId);
   const bookingRef = slotRef.collection('bookings').doc(memberId);
 
-  const scheduleSnap = await scheduleRef.get();
+  // Ao mesmo tempo, pela mesma razão de `createBooking.ts`.
+  const [, scheduleSnap, slotSnap, policySnap] = await Promise.all([
+    // mesmo raciocínio de createBooking
+    enforceRateLimit({
+      uid: caller.uid,
+      operation: 'bookFreeTrainingSlot',
+      maxCalls: 30,
+      windowSeconds: 60,
+    }),
+    scheduleRef.get(),
+    slotRef.get(),
+    tenantRef.collection('config').doc('bookingPolicy').get(),
+  ]);
   if (!scheduleSnap.exists || scheduleSnap.data()!.status !== 'published') {
     throw new HttpsError('failed-precondition', 'Esta semana ainda não está publicada.');
   }
 
-  const slotSnap = await slotRef.get();
   if (!slotSnap.exists) {
     throw new HttpsError('not-found', 'Este horário já não está disponível.');
   }
@@ -64,7 +68,6 @@ export const bookFreeTrainingSlot = onCall(async (request) => {
 
   // UC06/UC07/UC08/UC09 (fechado) — mesma antecedência mínima de
   // `createBooking.ts`, só self-service (ver comentário lá).
-  const policySnap = await tenantRef.collection('config').doc('bookingPolicy').get();
   const minNoticeMinutes =
     (policySnap.data()?.minBookingNoticeMinutes as number | undefined) ?? 0;
   // A outra ponta da mesma janela: não marcar demasiado longe.
@@ -86,7 +89,7 @@ export const bookFreeTrainingSlot = onCall(async (request) => {
     if (startAt > limite) {
       throw new HttpsError(
         'failed-precondition',
-        `Só é possível marcar com ${horizonDays} dia(s) de antecedência.`,
+        `Só podes marcar até ${plural(horizonDays, 'dia', 'dias')} antes.`,
         { reason: 'beyond-horizon', horizonDays },
       );
     }
@@ -96,16 +99,8 @@ export const bookFreeTrainingSlot = onCall(async (request) => {
   if (minNoticeMinutes > 0 && minutesUntilStart < minNoticeMinutes) {
     throw new HttpsError(
       'failed-precondition',
-      `É preciso marcar com pelo menos ${minNoticeMinutes} minuto(s) de antecedência.`,
+      `É preciso marcar pelo menos ${plural(minNoticeMinutes, 'minuto', 'minutos')} antes.`,
       { reason: 'too-close-to-start', minutesRequired: minNoticeMinutes },
-    );
-  }
-
-  const eligibility = await resolveEligibility(tenantRef, memberId, serviceId);
-  if (!eligibility) {
-    throw new HttpsError(
-      'permission-denied',
-      'Não tens um plano ativo que dê acesso a treino livre.',
     );
   }
 
@@ -113,15 +108,25 @@ export const bookFreeTrainingSlot = onCall(async (request) => {
   // tempo. Um bloco de treino livre e uma aula cruzam-se tal como duas
   // aulas se cruzam — ver `lib/overlap.ts`.
   const endAt = (slotData.endAt as Timestamp | undefined)?.toDate();
-  if (endAt) {
-    const sobreposta = await encontrarSobreposicao(firestore, tenantRef, {
-      memberId,
-      inicio: startAt,
-      fim: endAt,
-      excluirOccurrenceId: slotId,
-    });
-    if (sobreposta) throw erroDeSobreposicao(sobreposta);
+  const [eligibility, sobreposta] = await Promise.all([
+    resolveEligibility(tenantRef, memberId, serviceId),
+    endAt
+      ? encontrarSobreposicao(firestore, tenantRef, {
+          memberId,
+          inicio: startAt,
+          fim: endAt,
+          excluirOccurrenceId: slotId,
+        })
+      : null,
+  ]);
+  if (!eligibility) {
+    throw new HttpsError(
+      'permission-denied',
+      'Não tens um plano ativo que dê acesso a treino livre.',
+    );
   }
+
+  if (sobreposta) throw erroDeSobreposicao(sobreposta);
 
   const result = await runBookingTransaction(firestore, {
     tenantRef,
@@ -152,7 +157,7 @@ export const bookFreeTrainingSlot = onCall(async (request) => {
     case 'usage-limit':
       throw new HttpsError(
         'resource-exhausted',
-        `Já atingiste o limite semanal deste serviço (${result.used}/${result.limit}).`,
+        `Já usaste tudo o que o teu plano dá por semana (${result.used} de ${result.limit}).`,
         { reason: 'usage-limit', used: result.used, limit: result.limit },
       );
   }

@@ -25,7 +25,7 @@ type MemberOutcome =
  * alunos a uma sugestão ainda por aprovar, antes de a publicar.
  */
 export const assignMembersToFreeTrainingSlot = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
 
   const { weekId, slotId, memberIds } = parseInput(inputSchema, request.data);
 

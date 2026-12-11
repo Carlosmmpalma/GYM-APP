@@ -28,7 +28,7 @@ const inputSchema = z.object({
  *    prometer um lugar que nunca poderia ocupar.
  */
 export const joinWaitlist = onCall(async (request) => {
-  const caller = requireAuthenticated(request);
+  const caller = await requireAuthenticated(request);
   await enforceRateLimit({
     uid: caller.uid,
     operation: 'joinWaitlist',
@@ -116,7 +116,7 @@ export const joinWaitlist = onCall(async (request) => {
 
 /** Sair da lista de espera. */
 export const leaveWaitlist = onCall(async (request) => {
-  const caller = requireAuthenticated(request);
+  const caller = await requireAuthenticated(request);
   const { occurrenceId, memberId } = parseInput(inputSchema, request.data);
 
   const isSelf = memberId === caller.uid;

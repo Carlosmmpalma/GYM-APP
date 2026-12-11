@@ -70,7 +70,7 @@ async function deleteSubcollection(
  */
 export const deleteMemberData =
     onCall({ timeoutSeconds: 300 }, async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   // irreversível e caro — nunca é uma operação repetida
   await enforceRateLimit({
     uid: caller.uid,

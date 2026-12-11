@@ -6,9 +6,9 @@ import '../../application/providers/modality_providers.dart';
 import '../../application/providers/plan_providers.dart';
 import '../../domain/entities/member_summary.dart';
 import '../../domain/entities/modality.dart';
-import '../../domain/entities/role.dart';
 import '../../domain/entities/staff_summary.dart';
 import '../widgets/design_system.dart';
+import '../widgets/role_label.dart';
 import 'create_user_screen.dart';
 import 'member_detail_screen.dart';
 import 'staff_detail_screen.dart';
@@ -135,7 +135,7 @@ class _ManageUsersScreenState extends ConsumerState<ManageUsersScreen> {
       children: [
         const SizedBox(height: 12),
         PillTabs(
-          labels: const ['Todos', 'Alunos', 'Staff'],
+          labels: const ['Todos', 'Alunos', 'Equipa'],
           selectedIndex: _UsersFilter.values.indexOf(_filter),
           onSelected: (i) => setState(() => _filter = _UsersFilter.values[i]),
         ),
@@ -189,7 +189,7 @@ class _ManageUsersScreenState extends ConsumerState<ManageUsersScreen> {
   /// os ids. Enquanto as modalidades não estiverem carregadas, mostra só
   /// o papel em vez de ids crus.
   String _staffSubtitle(StaffSummary s, Map<String, String> modalityNames) {
-    final roles = s.roles.map(_roleLabel).join(' · ');
+    final roles = s.roles.map(roleLabel).join(' · ');
     final names = s.modalityIds
         .map((id) => modalityNames[id])
         .whereType<String>()
@@ -198,12 +198,6 @@ class _ManageUsersScreenState extends ConsumerState<ManageUsersScreen> {
     if (names.isEmpty) return roles;
     return '$roles · modalidade: ${names.join(', ')}';
   }
-
-  String _roleLabel(Role role) => switch (role) {
-        Role.manager => 'Gestor',
-        Role.instructor => 'Instrutor',
-        Role.member => 'Aluno',
-      };
 
   /// Mensalidade em atraso ganha ao "Ativo" (é o que o Gestor precisa de
   /// ver primeiro) e "Inativo" ganha às duas — uma conta desligada não

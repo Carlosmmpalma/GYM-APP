@@ -183,10 +183,8 @@ class _StudioInfoScreenState extends ConsumerState<StudioInfoScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 const Text(
-                  'Isto é o que a app mostra a quem ainda não tem conta — '
-                  'quem a instala antes de se inscrever, e quem a revê na '
-                  'App Store. O que deixares em branco simplesmente não '
-                  'aparece.',
+                  'Isto é o que a app mostra a quem ainda não tem conta. '
+                  'O que deixares em branco não aparece.',
                   style: TextStyle(color: AppColors.mute, fontSize: 12),
                 ),
                 const SizedBox(height: 14),
@@ -220,8 +218,7 @@ class _StudioInfoScreenState extends ConsumerState<StudioInfoScreen> {
                     // tem.
                     helperText: 'Opcional. A app já traz uma política, e é '
                         'essa que conta para o consentimento. Preenche isto '
-                        'se a publicares também num site — a ficha da App '
-                        'Store pede um endereço.',
+                        'se a publicares também num site.',
                     helperMaxLines: 4,
                   ),
                   validator: _validarUrl,
@@ -276,7 +273,6 @@ class _StudioInfoScreenState extends ConsumerState<StudioInfoScreen> {
                     child: Row(
                       children: [
                         Expanded(
-                          flex: 3,
                           child: TextFormField(
                             controller: linha.days,
                             decoration: const InputDecoration(
@@ -287,7 +283,6 @@ class _StudioInfoScreenState extends ConsumerState<StudioInfoScreen> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          flex: 2,
                           child: TextFormField(
                             controller: linha.hours,
                             decoration: const InputDecoration(

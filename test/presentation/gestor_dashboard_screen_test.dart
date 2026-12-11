@@ -134,9 +134,9 @@ void main() {
 
     expect(find.text('Membros ativos'), findsOneWidget);
     expect(find.text('3'), findsOneWidget); // membros ativos
-    expect(find.text('Séries ativas'), findsOneWidget);
+    expect(find.text('Aulas semanais'), findsOneWidget);
     expect(find.text('1'), findsOneWidget); // séries ativas
-    expect(find.text('Sessões (próx. 7 dias)'), findsOneWidget);
+    expect(find.text('Aulas (próx. 7 dias)'), findsOneWidget);
     expect(find.text('2'), findsOneWidget); // só as scheduled dentro da janela
     // "Ocupação média" era um nome enganador: o número é sobre
     // sessões que ainda NÃO aconteceram, e lia-se como o enchimento

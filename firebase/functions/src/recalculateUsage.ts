@@ -32,7 +32,7 @@ const inputSchema = z.object({
  * corrigido de volta para 0.
  */
 export const recalculateUsage = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   // varre todas as marcações de um membro
   await enforceRateLimit({
     uid: caller.uid,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/firebase_error_text.dart';
+import '../../core/utils/offline_write.dart';
 import '../../application/providers/training_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -11,6 +12,7 @@ import '../widgets/async_action_button.dart';
 import '../widgets/design_system.dart';
 import '../widgets/exercise_logger.dart';
 import '../../domain/entities/training_plan_entry.dart';
+import '../../core/utils/text_format.dart';
 
 /// Fase 11 — o registo de treino ao vivo.
 ///
@@ -44,7 +46,7 @@ class ActiveWorkoutScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final planAsync = ref.watch(trainingPlanProvider(memberId));
     // Só os exercícios deste plano. Ver a nota em
-    // `ExerciseRepository.getExercisesByIds`.
+    // `ExerciseRepository.watchExercisesByIds`.
     final exercisesAsync = ref.watch(
       exercisesByIdsProvider(
         exerciseKeyFor(
@@ -147,23 +149,35 @@ class ActiveWorkoutScreen extends ConsumerWidget {
         ),
       );
       if (discard != true || !context.mounted) return;
-      await ref.read(workoutSessionRepositoryProvider).discardSession(
-            memberId: memberId,
-            sessionId: live.id,
-          );
+      await writeOrQueue(
+        ref.read(workoutSessionRepositoryProvider).discardSession(
+              memberId: memberId,
+              sessionId: live.id,
+            ),
+        timeout: liveWriteTimeout,
+      );
       if (context.mounted) Navigator.of(context).pop();
       return;
     }
 
     try {
-      await ref.read(workoutSessionRepositoryProvider).finishSession(
-            memberId: memberId,
-            sessionId: live.id,
-          );
+      // `writeOrQueue`: sem rede, "Terminar" rodava para sempre com o
+      // treino já fechado no telemóvel.
+      final outcome = await writeOrQueue(
+        ref.read(workoutSessionRepositoryProvider).finishSession(
+              memberId: memberId,
+              sessionId: live.id,
+            ),
+        timeout: liveWriteTimeout,
+      );
       if (!context.mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Treino registado.')),
+        SnackBar(
+          content: Text(
+            writeOutcomeMessage(outcome, confirmed: 'Treino registado.'),
+          ),
+        ),
       );
     } catch (e) {
       if (!context.mounted) return;
@@ -194,7 +208,7 @@ class _SessionSummary extends StatelessWidget {
                 const SectionLabel('Em curso'),
                 const SizedBox(height: 4),
                 Text(
-                  '${session.sets.length} série(s) · ${session.totalReps} reps',
+                  '${plural(session.sets.length, 'série', 'séries')} · ${session.totalReps} reps',
                   style: const TextStyle(fontSize: 13),
                 ),
               ],

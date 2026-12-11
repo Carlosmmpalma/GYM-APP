@@ -11,6 +11,8 @@ import '../../core/theme/app_colors.dart';
 import '../widgets/design_system.dart';
 import 'assessment_detail_screen.dart';
 import 'assessment_form_screen.dart';
+import '../../core/utils/load_format.dart';
+import '../../core/utils/text_format.dart';
 
 final _dateFormat = DateFormat('d MMM yyyy', 'pt_PT');
 
@@ -70,10 +72,8 @@ class AssessmentListScreen extends ConsumerWidget {
               title: 'Sem autorização para avaliações',
               message: '${member.name} não autorizou o tratamento de dados '
                   'de saúde, por isso não podem ser registadas avaliações '
-                  'físicas. É uma escolha dele, que pode mudar a qualquer '
-                  'momento no perfil.',
-              prerequisite: 'O servidor recusa a escrita mesmo que a app '
-                  'a permitisse — não é uma limitação do ecrã.',
+                  'físicas. Pode mudar de ideias a qualquer momento, no '
+                  'perfil.',
             );
           }
 
@@ -179,8 +179,8 @@ class _AssessmentRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Peso ${assessment.peso} kg · IMC '
-                  '${assessment.imc.toStringAsFixed(1)}'
+                  'Peso ${formatLoad(assessment.peso)} kg · IMC '
+                  '${formatDecimal(assessment.imc)}'
                   '${assessment.wasEdited ? ' · editada' : ''}',
                   style: const TextStyle(color: AppColors.mute, fontSize: 11),
                 ),
@@ -192,7 +192,7 @@ class _AssessmentRow extends StatelessWidget {
             // universalmente "bom" — quem treina para ganhar massa quer
             // o contrário. Mostra-se a direção, não uma avaliação.
             Text(
-              '${delta > 0 ? '+' : ''}${delta.toStringAsFixed(1)} kg',
+              '${delta > 0 ? '+' : ''}${formatDecimal(delta)} kg',
               style: const TextStyle(color: AppColors.mute, fontSize: 12),
             ),
           const SizedBox(width: 6),

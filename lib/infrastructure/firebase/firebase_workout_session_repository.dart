@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../core/utils/offline_write.dart';
 import '../../domain/entities/workout_session.dart';
 import '../../repositories/workout_session_repository.dart';
 
@@ -100,15 +101,24 @@ class FirebaseWorkoutSessionRepository implements WorkoutSessionRepository {
     required String performedBy,
   }) async {
     final ref = _sessions(memberId).doc();
-    await ref.set({
-      'workoutId': workoutId,
-      'workoutName': workoutName,
-      'startedAt': FieldValue.serverTimestamp(),
-      'finishedAt': null,
-      'performedBy': performedBy,
-      'notes': '',
-      'sets': <Map<String, dynamic>>[],
-    });
+    // Não se fica à espera do servidor para lá de um instante: a sessão
+    // já existe no telemóvel, e sem rede o `await` nunca acabava.
+    await writeOrQueue(
+      ref.set({
+        'workoutId': workoutId,
+        'workoutName': workoutName,
+        // Hora do telemóvel, aqui e em `finishSession` — como já era a de
+        // cada série. Com `serverTimestamp`, um treino feito sem rede
+        // ficava com a hora a que a rede voltou, e até lá aparecia no
+        // histórico como se ainda estivesse a decorrer.
+        'startedAt': Timestamp.now(),
+        'finishedAt': null,
+        'performedBy': performedBy,
+        'notes': '',
+        'sets': <Map<String, dynamic>>[],
+      }),
+      timeout: liveWriteTimeout,
+    );
     return ref.id;
   }
 
@@ -128,34 +138,73 @@ class FirebaseWorkoutSessionRepository implements WorkoutSessionRepository {
     });
   }
 
-  @override
   // ---------------------------------------------------------------
-  // Porque as três operações abaixo (`updateSet`, `deleteSet`,
-  // `undoLastSet`) correm dentro de uma TRANSAÇÃO.
+  // Como se mexe no array `sets`, e porque NÃO há transações aqui.
   //
-  // As séries vivem num array dentro do documento da sessão, e há duas
-  // formas de lá mexer: `logSet` acrescenta com `arrayUnion`, e estas
-  // três lêem o array inteiro, mudam-no em memória e reescrevem-no.
+  // As séries vivem num array dentro do documento da sessão, e há dois
+  // escritores possíveis ao mesmo tempo: numa aula de grupo o instrutor
+  // regista do telemóvel dele e o aluno pode estar a registar no seu.
+  // Ler o array, mudá-lo e reescrevê-lo inteiro perdia séries em
+  // silêncio. Por isso só se usam `arrayUnion` e `arrayRemove`, que o
+  // servidor aplica elemento a elemento, sobre o array que lá estiver.
   //
-  // Misturar as duas é uma corrida. Sem transação, uma série registada
-  // entre a LEITURA e a ESCRITA de um "desfazer" desaparecia — a
-  // reescrita punha lá uma versão do array anterior a ela existir.
-  // Nada falhava, nada avisava: a série simplesmente não estava lá.
+  // Antes, corrigir/apagar/anular corriam em transação, que resolve a
+  // mesma corrida mas precisa de ida e volta ao servidor: o botão ficava
+  // preso em cada toque numa rede fraca, e sem rede falhava. E havia
+  // pior desde que registar uma série deixou de esperar pelo servidor —
+  // a transação lê o SERVIDOR, onde a série acabada de marcar ainda pode
+  // não ter chegado, e "anular a última" tirava a anterior.
   //
-  // Parecia improvável enquanto só o próprio aluno registava do seu
-  // telemóvel. A aula de grupo mudou isso: o instrutor regista as séries
-  // de toda a gente a partir do dispositivo dele, e o aluno pode estar a
-  // registar no seu ao mesmo tempo. Dois escritores no mesmo array.
+  // Estas escritas entram na mesma fila que o `logSet`, pela ordem dos
+  // toques, e veem-se no ecrã logo.
   //
-  // A transação torna o ler-mudar-escrever atómico, e o Firestore repete
-  // a operação se alguém lá mexeu entretanto.
-  //
-  // ⚠️ Não há teste a provar isto. As nossas ferramentas não conseguem:
-  // os testes contra o Emulator Suite são em TypeScript e não chamam
-  // este código Dart; e o `fake_cloud_firestore` dos testes de widget
-  // não modela conflitos de transação. Fica escrito em vez de fingido.
+  // O que se aceita em troca: se duas pessoas CORRIGIREM a mesma série
+  // ao mesmo tempo ficam as duas versões (antes ganhava a última). Vê-se
+  // no ecrã e apaga-se uma.
   // ---------------------------------------------------------------
 
+  /// As séries tal como estão guardadas, incluindo as que ainda não
+  /// subiram.
+  ///
+  /// Da cache, que é onde o ecrã as está a ver — há sempre um listener
+  /// aberto sobre esta sessão. Em bruto e não como [SetLog] porque o
+  /// `arrayRemove` só tira um elemento IGUAL: uma série antiga, sem o
+  /// campo `loadHistoryId`, deixava de o ser depois de convertida.
+  Future<List<Map<String, dynamic>>> _rawSets(
+    DocumentReference<Map<String, dynamic>> ref,
+  ) async {
+    DocumentSnapshot<Map<String, dynamic>> snapshot;
+    try {
+      snapshot = await ref.get(const GetOptions(source: Source.cache));
+    } on FirebaseException {
+      // Não está em cache (a cache não ativou, ou foi limpa).
+      snapshot = await ref.get();
+    }
+    return ((snapshot.data()?['sets'] as List?) ?? const [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+  }
+
+  static int _setNumberOf(Map<String, dynamic> set) =>
+      (set['setNumber'] as num? ?? 1).toInt();
+
+  Future<void> _removeSet(
+    String memberId,
+    DocumentReference<Map<String, dynamic>> ref,
+    Map<String, dynamic> set,
+  ) async {
+    final batch = _firestore.batch();
+    batch.update(ref, {
+      'sets': FieldValue.arrayRemove([set]),
+    });
+    final loadHistoryId = set['loadHistoryId'] as String?;
+    if (loadHistoryId != null) {
+      batch.delete(_loadHistory(memberId).doc(loadHistoryId));
+    }
+    await batch.commit();
+  }
+
+  @override
   Future<void> logSet({
     required String memberId,
     required String sessionId,
@@ -218,28 +267,17 @@ class FirebaseWorkoutSessionRepository implements WorkoutSessionRepository {
   }) async {
     final ref = _sessions(memberId).doc(sessionId);
 
-    await _firestore.runTransaction((tx) async {
-      final snapshot = await tx.get(ref);
-      if (!snapshot.exists) return;
+    // A última série DESTE exercício, não a última da sessão: numa
+    // sessão alterna-se entre exercícios, e "desfazer" tem de tirar a
+    // que se acabou de confirmar ali. Pelo número e não pela posição:
+    // corrigir uma série põe-na no fim do array.
+    final sets = (await _rawSets(ref))
+        .where((s) => s['exerciseId'] == exerciseId)
+        .toList()
+      ..sort((a, b) => _setNumberOf(a).compareTo(_setNumberOf(b)));
+    if (sets.isEmpty) return;
 
-      final rawSets = ((snapshot.data()?['sets'] as List?) ?? const [])
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-
-      // A última série DESTE exercício, não a última da sessão: numa
-      // sessão alterna-se entre exercícios, e "desfazer" tem de tirar a
-      // que se acabou de confirmar ali.
-      final index =
-          rawSets.lastIndexWhere((s) => s['exerciseId'] == exerciseId);
-      if (index < 0) return;
-
-      final removed = rawSets.removeAt(index);
-      tx.update(ref, {'sets': rawSets});
-      final loadHistoryId = removed['loadHistoryId'] as String?;
-      if (loadHistoryId != null) {
-        tx.delete(_loadHistory(memberId).doc(loadHistoryId));
-      }
-    });
+    await _removeSet(memberId, ref, sets.last);
   }
 
   @override
@@ -253,54 +291,56 @@ class FirebaseWorkoutSessionRepository implements WorkoutSessionRepository {
     required String performedBy,
   }) async {
     final ref = _sessions(memberId).doc(sessionId);
+    final raw = (await _rawSets(ref))
+        .where((s) =>
+            s['exerciseId'] == exerciseId && _setNumberOf(s) == setNumber)
+        .firstOrNull;
+    if (raw == null) return;
+    final original = _setFromMap(raw);
 
-    await _firestore.runTransaction((tx) async {
-      final snapshot = await tx.get(ref);
-      if (!snapshot.exists) return;
+    final batch = _firestore.batch();
 
-      final rawSets = ((snapshot.data()?['sets'] as List?) ?? const [])
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      final index = rawSets.indexWhere((s) =>
-          s['exerciseId'] == exerciseId &&
-          (s['setNumber'] as num?) == setNumber);
-      if (index < 0) return;
+    // O registo de carga antigo sai e entra um novo, em vez de ser
+    // editado: o id é a ligação entre a série e a entrada do histórico,
+    // e refazê-la é mais simples do que a manter.
+    if (original.loadHistoryId != null) {
+      batch.delete(_loadHistory(memberId).doc(original.loadHistoryId!));
+    }
+    DocumentReference<Map<String, dynamic>>? newLoadRef;
+    if (load != null) {
+      newLoadRef = _loadHistory(memberId).doc();
+      batch.set(newLoadRef, {
+        'exerciseId': exerciseId,
+        'load': load,
+        'reps': reps,
+        'recordedBy': performedBy,
+        'recordedAt': Timestamp.fromDate(original.completedAt),
+        'sessionId': sessionId,
+      });
+    }
 
-      final original = _setFromMap(rawSets[index]);
-
-      // O registo de carga antigo sai e entra um novo, em vez de ser
-      // editado: o id é a ligação entre a série e a entrada do
-      // histórico, e refazê-la é mais simples do que a manter.
-      if (original.loadHistoryId != null) {
-        tx.delete(_loadHistory(memberId).doc(original.loadHistoryId!));
-      }
-      DocumentReference<Map<String, dynamic>>? newLoadRef;
-      if (load != null) {
-        newLoadRef = _loadHistory(memberId).doc();
-        tx.set(newLoadRef, {
-          'exerciseId': exerciseId,
-          'load': load,
-          'reps': reps,
-          'recordedBy': performedBy,
-          'recordedAt': Timestamp.fromDate(original.completedAt),
-          'sessionId': sessionId,
-        });
-      }
-
-      rawSets[index] = _setToMap(
-        SetLog(
-          exerciseId: exerciseId,
-          setNumber: setNumber,
-          reps: reps,
-          load: load,
-          // A hora original mantém-se: corrigir um valor não muda quando
-          // a série foi feita.
-          completedAt: original.completedAt,
-          loadHistoryId: newLoadRef?.id,
-        ),
-      );
-      tx.update(ref, {'sets': rawSets});
+    // Dois `update` porque um campo só aceita uma operação de cada vez.
+    // No mesmo batch: ou acontecem os dois, ou nenhum.
+    batch.update(ref, {
+      'sets': FieldValue.arrayRemove([raw]),
     });
+    batch.update(ref, {
+      'sets': FieldValue.arrayUnion([
+        _setToMap(
+          SetLog(
+            exerciseId: exerciseId,
+            setNumber: setNumber,
+            reps: reps,
+            load: load,
+            // A hora original mantém-se: corrigir um valor não muda
+            // quando a série foi feita.
+            completedAt: original.completedAt,
+            loadHistoryId: newLoadRef?.id,
+          ),
+        ),
+      ]),
+    });
+    await batch.commit();
   }
 
   @override
@@ -333,30 +373,17 @@ class FirebaseWorkoutSessionRepository implements WorkoutSessionRepository {
     required int setNumber,
   }) async {
     final ref = _sessions(memberId).doc(sessionId);
+    final raw = (await _rawSets(ref))
+        .where((s) =>
+            s['exerciseId'] == exerciseId && _setNumberOf(s) == setNumber)
+        .firstOrNull;
+    if (raw == null) return;
 
-    await _firestore.runTransaction((tx) async {
-      final snapshot = await tx.get(ref);
-      if (!snapshot.exists) return;
-
-      final rawSets = ((snapshot.data()?['sets'] as List?) ?? const [])
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      final index = rawSets.indexWhere((s) =>
-          s['exerciseId'] == exerciseId &&
-          (s['setNumber'] as num?) == setNumber);
-      if (index < 0) return;
-
-      // As restantes NÃO são renumeradas — `setNumber` é guardado
-      // precisamente para isso (ver `SetLog`). Renumerar mudaria o que
-      // as outras séries dizem, e quem apaga a 2.ª de quatro quer perder
-      // uma série, não reescrever o registo das outras três.
-      final removed = rawSets.removeAt(index);
-      tx.update(ref, {'sets': rawSets});
-      final loadHistoryId = removed['loadHistoryId'] as String?;
-      if (loadHistoryId != null) {
-        tx.delete(_loadHistory(memberId).doc(loadHistoryId));
-      }
-    });
+    // As restantes NÃO são renumeradas — `setNumber` é guardado
+    // precisamente para isso (ver `SetLog`). Renumerar mudaria o que as
+    // outras séries dizem, e quem apaga a 2.ª de quatro quer perder uma
+    // série, não reescrever o registo das outras três.
+    await _removeSet(memberId, ref, raw);
   }
 
   @override
@@ -366,7 +393,7 @@ class FirebaseWorkoutSessionRepository implements WorkoutSessionRepository {
     String notes = '',
   }) async {
     await _sessions(memberId).doc(sessionId).update({
-      'finishedAt': FieldValue.serverTimestamp(),
+      'finishedAt': Timestamp.now(),
       if (notes.isNotEmpty) 'notes': notes,
     });
   }

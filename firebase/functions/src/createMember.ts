@@ -35,7 +35,7 @@ const inputSchema = z.object({
  * Só um Gestor do próprio tenant pode chamar isto (requireManager).
  */
 export const createMember = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   // cada chamada cria uma conta no Firebase Auth; 20 em 5 minutos
   // cobre a inscrição de uma turma inteira e trava a criação em
   // massa

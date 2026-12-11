@@ -5,6 +5,8 @@ import '../../core/utils/firebase_error_text.dart';
 import '../../application/providers/tenant_context_providers.dart';
 import '../../application/providers/plan_providers.dart';
 import '../widgets/design_system.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_colors.dart';
 
 /// Fase 4 — Ecrã Gestor: "antecedência mínima para cancelar" (horas).
 /// Único campo por agora — não havia nenhum sítio para configurar isto
@@ -26,7 +28,9 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
   final _minutesController = TextEditingController();
   final _horizonteController = TextEditingController();
   final _reminderHoursController = TextEditingController();
-  bool _initialized = false;
+
+  /// O último valor posto em cada caixa pela app, e não pela pessoa.
+  final _seeded = <TextEditingController, String>{};
   bool _saving = false;
   String? _message;
 
@@ -37,6 +41,27 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
     _horizonteController.dispose();
     _reminderHoursController.dispose();
     super.dispose();
+  }
+
+  /// Preenche a caixa, e volta a preenchê-la se o valor mudar no servidor
+  /// — mas só enquanto ninguém lhe mexeu.
+  ///
+  /// As definições aparecem logo com o que está no telemóvel e corrigem-se
+  /// a seguir. Preenchendo uma vez só, o formulário ficava com o valor
+  /// antigo, e "Guardar" escrevia-o por cima do que outro Gestor tivesse
+  /// mudado.
+  void _seed(TextEditingController controller, int value) {
+    final text = value.toString();
+    final previous = _seeded[controller];
+    if (previous == text) return;
+    // Igual ao que lá está escrito: foi a própria pessoa que o guardou.
+    if (previous != null &&
+        controller.text != previous &&
+        controller.text != text) {
+      return;
+    }
+    _seeded[controller] = text;
+    if (controller.text != text) controller.text = text;
   }
 
   Future<void> _save() async {
@@ -63,10 +88,6 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
             tenantId: tenantId,
             hours: int.parse(_reminderHoursController.text.trim()),
           );
-      ref.invalidate(minCancellationNoticeHoursProvider);
-      ref.invalidate(minBookingNoticeMinutesProvider);
-      ref.invalidate(bookingHorizonDaysProvider);
-      ref.invalidate(sessionReminderHoursProvider);
       if (!mounted) return;
       setState(() => _message = 'Guardado.');
     } catch (e) {
@@ -86,7 +107,6 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
             tenantId: ref.read(tenantAppConfigProvider).tenantId,
             serviceId: serviceId,
           );
-      ref.invalidate(freeTrainingServiceIdProvider);
       if (!mounted) return;
       setState(() => _message = 'Serviço de treino livre atualizado.');
     } catch (e) {
@@ -121,34 +141,27 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
                 // o último campo, e tem default) — só se espera por
                 // ele para preencher a caixa.
                 final reminderHours = reminderHoursAsync.valueOrNull;
-                if (!_initialized && reminderHours != null) {
-                  _hoursController.text = hours.toString();
-                  _minutesController.text = minutes.toString();
-                  _horizonteController.text =
-                      (horizonteAsync.valueOrNull ?? 0).toString();
-                  _reminderHoursController.text = reminderHours.toString();
-                  _initialized = true;
+                _seed(_hoursController, hours);
+                _seed(_minutesController, minutes);
+                _seed(_horizonteController, horizonteAsync.valueOrNull ?? 0);
+                if (reminderHours != null) {
+                  _seed(_reminderHoursController, reminderHours);
                 }
                 return Form(
                   key: _formKey,
                   child: ListView(
                     children: [
-                      const Text(
-                        'Antecedência mínima para cancelar uma marcação, em '
-                        'horas. Cancelar DENTRO desta janela devolve a '
-                        'utilização semanal consumida; cancelar FORA da janela '
-                        'cancela na mesma (a vaga liberta-se) mas a utilização '
-                        'fica consumida — funciona como penalização por '
-                        'cancelar tarde. "0" significa sem restrição: qualquer '
-                        'cancelamento devolve sempre a utilização.',
-                        style: TextStyle(fontSize: 12),
+                      const _Setting(
+                        'Cancelar a tempo',
+                        'Quem cancelar antes deste prazo não gasta a aula da semana. '
+                            'Depois dele pode cancelar na mesma, mas a aula conta. '
+                            '0 = nunca conta.',
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 8),
                       TextFormField(
                         controller: _hoursController,
                         decoration: const InputDecoration(
-                          labelText:
-                              'Antecedência mínima para cancelar (horas)',
+                          labelText: 'Horas antes da aula',
                         ),
                         keyboardType: TextInputType.number,
                         validator: (v) {
@@ -160,21 +173,16 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
                         },
                       ),
                       const SizedBox(height: 24),
-                      const Text(
-                        'Antecedência mínima para MARCAR uma sessão, em '
-                        'minutos (não pode marcar-se, por exemplo, 5 minutos '
-                        'antes da aula começar). Só se aplica à marcação '
-                        'feita pelo próprio aluno — atribuição manual por '
-                        'Instrutor/Gestor não tem esta restrição. "0" '
-                        'significa sem restrição.',
-                        style: TextStyle(fontSize: 12),
+                      const _Setting(
+                        'Marcar em cima da hora',
+                        'Até quantos minutos antes da aula o aluno pode marcar. A '
+                            'equipa pode sempre inscrever. 0 = até começar.',
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 8),
                       TextFormField(
                         controller: _minutesController,
                         decoration: const InputDecoration(
-                          labelText:
-                              'Antecedência mínima para marcar (minutos)',
+                          labelText: 'Minutos antes da aula',
                         ),
                         keyboardType: TextInputType.number,
                         validator: (v) {
@@ -196,19 +204,16 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
                       // antecedência ocupa uma vaga que mais ninguém
                       // pode usar, para uma aula de que já não se vai
                       // lembrar.
-                      const Text(
-                        'Com quantos dias de antecedência o aluno pode marcar. '
-                        'As aulas para lá deste limite não lhe aparecem no '
-                        'horário, e o servidor recusa-as mesmo que tente. '
-                        'Aplica-se às aulas e ao treino livre. "0" significa '
-                        'sem limite — vê tudo o que estiver gerado.',
-                        style: TextStyle(fontSize: 12),
+                      const _Setting(
+                        'Marcar com antecedência',
+                        'Quantos dias para a frente o aluno vê e marca. 0 = sem '
+                            'limite.',
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 8),
                       TextFormField(
                         controller: _horizonteController,
                         decoration: const InputDecoration(
-                          labelText: 'Marcar com até quantos dias (dias)',
+                          labelText: 'Dias para a frente',
                         ),
                         keyboardType: TextInputType.number,
                         validator: (v) {
@@ -224,19 +229,16 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
                       // aviso é o custo real de um estúdio com
                       // capacidade limitada: o lugar ficou ocupado e
                       // ninguém o pôde usar.
-                      const Text(
-                        'Com quantas horas de antecedência o aluno recebe o '
-                        'lembrete da aula marcada. Serve tanto para quem vem '
-                        'confirmar como para quem já não pode vir cancelar a '
-                        'tempo — libertando o lugar para quem está em lista '
-                        'de espera. "0" desliga os lembretes.',
-                        style: TextStyle(fontSize: 12),
+                      const _Setting(
+                        'Lembrete da aula',
+                        'Aviso no telemóvel de quem marcou. Quem já não puder vir '
+                            'cancela e liberta o lugar. 0 = sem lembrete.',
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 8),
                       TextFormField(
                         controller: _reminderHoursController,
                         decoration: const InputDecoration(
-                          labelText: 'Lembrete da aula (horas antes)',
+                          labelText: 'Horas antes da aula',
                         ),
                         keyboardType: TextInputType.number,
                         validator: (v) {
@@ -257,15 +259,12 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
                       // mesmo, e a app pedia-o duas vezes — ao criar a
                       // grelha da semana e outra vez em cada bloco.
                       // Escolhe-se aqui, uma vez.
-                      const Text(
-                        'Qual dos teus serviços é o treino livre. É o '
-                        'serviço que fica associado a cada bloco da grelha '
-                        'semanal, e é o que decide que planos dão acesso ao '
-                        'treino livre. Escolhe-se uma vez: depois disto, '
-                        'criar a grelha e os blocos deixa de perguntar.',
-                        style: TextStyle(fontSize: 12),
+                      const _Setting(
+                        'Treino livre',
+                        'O serviço que os planos têm de incluir para o aluno poder '
+                            'reservar treino livre.',
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 8),
                       servicesAsync.when(
                         loading: () => const LinearProgressIndicator(),
                         error: (error, stack) =>
@@ -283,6 +282,7 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
                           }
                           final current = freeTrainingAsync.valueOrNull;
                           return DropdownButtonFormField<String?>(
+                            style: AppTheme.fieldText,
                             isExpanded: true,
                             initialValue: active.any((s) => s.id == current)
                                 ? current
@@ -331,6 +331,36 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen> {
           },
         ),
       ),
+    );
+  }
+}
+
+/// O nome de uma definição e, numa frase, o que muda.
+///
+/// Cada campo tinha um parágrafo de sete linhas por cima, com regras
+/// escritas em maiúsculas ("cancelar DENTRO desta janela devolve…"), e o
+/// nome do campo só vinha no fim.
+class _Setting extends StatelessWidget {
+  const _Setting(this.title, this.help);
+
+  final String title;
+  final String help;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        Text(
+          help,
+          style:
+              const TextStyle(color: AppColors.mute, fontSize: 12, height: 1.4),
+        ),
+        const SizedBox(height: 4),
+      ],
     );
   }
 }

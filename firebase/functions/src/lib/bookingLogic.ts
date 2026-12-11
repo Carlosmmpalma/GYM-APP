@@ -78,23 +78,28 @@ export async function resolveEligibility(
   // Ausência do campo conta como ativo: é o que existe em dados
   // criados antes de `status` ser escrito, e negar acesso a essas
   // pessoas seria pior do que o problema que isto resolve.
-  const memberSnap = await tenantRef.collection('members').doc(memberId).get();
+  //
+  // Versão 1.0.5 — lido ao mesmo tempo que as subscrições, e não antes:
+  // nenhuma das leituras depende da outra, e isto corre em cada marcação
+  // com alguém a olhar para o botão.
+  const [memberSnap, subscriptionsSnap] = await Promise.all([
+    tenantRef.collection('members').doc(memberId).get(),
+    // Sem `limit(1)`: agora é preciso percorrer as candidatas, porque a
+    // primeira pode estar expirada e uma seguinte não. O Firestore não
+    // consegue exprimir "endDate ausente OU endDate no futuro" numa só
+    // query, por isso o filtro é abaixo — são poucas subscrições por
+    // membro.
+    tenantRef
+      .collection('subscriptions')
+      .where('memberId', '==', memberId)
+      .where('status', '==', 'active')
+      .where('activeServiceIds', 'array-contains', serviceId)
+      .get(),
+  ]);
   if (memberSnap.exists && (memberSnap.get('status') as string | undefined)
       && memberSnap.get('status') !== 'active') {
     return null;
   }
-
-  // Sem `limit(1)`: agora é preciso percorrer as candidatas, porque a
-  // primeira pode estar expirada e uma seguinte não. O Firestore não
-  // consegue exprimir "endDate ausente OU endDate no futuro" numa só
-  // query, por isso o filtro é aqui — são poucas subscrições por
-  // membro.
-  const subscriptionsSnap = await tenantRef
-    .collection('subscriptions')
-    .where('memberId', '==', memberId)
-    .where('status', '==', 'active')
-    .where('activeServiceIds', 'array-contains', serviceId)
-    .get();
 
   const now = new Date();
   const valid = subscriptionsSnap.docs.find((doc) => {
@@ -219,9 +224,13 @@ export async function runBookingTransaction(
   // um telemóvel vai sentir.
   return firestore.runTransaction<BookingTxResult>(async (tx) => {
     // Todas as leituras antes de qualquer escrita (regra do Firestore).
-    const occSnap = await tx.get(occurrenceRef);
-    const bookingSnap = await tx.get(bookingRef);
-    const usageSnap = isLimited ? await tx.get(usageRef) : null;
+    // Numa só ida ao servidor: enquanto esta transação dura, as outras
+    // marcações da mesma aula esperam por ela.
+    const [occSnap, bookingSnap, usageSnap] = await tx.getAll(
+      occurrenceRef,
+      bookingRef,
+      ...(isLimited ? [usageRef] : []),
+    );
 
     if (!occSnap.exists) return { kind: 'not-found' };
     const occData = occSnap.data()!;

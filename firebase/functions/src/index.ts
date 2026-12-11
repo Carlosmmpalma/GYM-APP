@@ -133,6 +133,10 @@ export { deleteMemberData } from './deleteMemberData';
 // `updateSubscriptionStatus.ts`), e promover/despromover staff.
 export { completeTemporaryPasswordChange } from './completeTemporaryPasswordChange';
 export { resetUserPassword } from './resetUserPassword';
+// A única função chamável sem sessão: quem se esqueceu da password não
+// a tem. Envia o link para o email da FICHA do aluno, que o Firebase
+// Auth desconhece. Precisa do segredo `SMTP_URL` — ver LANCAMENTO.md.
+export { requestPasswordReset } from './requestPasswordReset';
 export { updateSubscriptionStatus } from './updateSubscriptionStatus';
 export { updateStaffRoles } from './updateStaffRoles';
 
@@ -175,3 +179,7 @@ export { getRetentionOverview } from './getRetentionOverview';
 // o caso mais comum no estúdio é o instrutor decidir que "cabem mais
 // dois", e esses dois lugares ficavam vazios com gente na fila.
 export { onOccurrenceCapacityChanged } from './onOccurrenceCapacityChanged';
+
+// Desligar alguém da equipa tem de lhe tirar o login. O `status` vivia só
+// no documento, e a pessoa continuava a entrar.
+export { onStaffStatusChanged } from './onStaffStatusChanged';

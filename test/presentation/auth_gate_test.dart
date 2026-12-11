@@ -46,7 +46,7 @@ class _FakeLoginRepository implements AuthRepository {
   Future<void> updatePassword(String newPassword) async {}
 
   @override
-  Future<void> sendPasswordResetEmail(String email) async {}
+  Future<void> sendPasswordReset(String email) async {}
 }
 
 /// Testa só a decisão de routing do AuthGate — os ecrãs individuais
@@ -102,14 +102,15 @@ void main() {
           tenantAppConfigProvider
               .overrideWithValue(TenantAppConfig.development),
           currentAppUserProvider.overrideWith((ref) => Stream.value(appUser)),
-          hasTemporaryPasswordProvider.overrideWith((ref) async => true),
+          hasTemporaryPasswordProvider
+              .overrideWith((ref) => Stream.value(true)),
         ],
         child: const MaterialApp(home: AuthGate()),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Define a tua nova password'), findsOneWidget);
+    expect(find.text('ESCOLHE A TUA\nPASSWORD'), findsOneWidget);
   });
 
   testWidgets(
@@ -135,7 +136,8 @@ void main() {
           tenantAppConfigProvider
               .overrideWithValue(TenantAppConfig.development),
           currentAppUserProvider.overrideWith((ref) => Stream.value(appUser)),
-          hasTemporaryPasswordProvider.overrideWith((ref) async => true),
+          hasTemporaryPasswordProvider
+              .overrideWith((ref) => Stream.value(true)),
           isBlockedForOverduePaymentProvider.overrideWith(
             (ref) async => throw Exception('sem rede'),
           ),
@@ -148,7 +150,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Define a tua nova password'), findsOneWidget);
+    expect(find.text('ESCOLHE A TUA\nPASSWORD'), findsOneWidget);
   });
 
   testWidgets('sem password temporária, um erro na mensalidade é mostrado',
@@ -166,7 +168,8 @@ void main() {
           tenantAppConfigProvider
               .overrideWithValue(TenantAppConfig.development),
           currentAppUserProvider.overrideWith((ref) => Stream.value(appUser)),
-          hasTemporaryPasswordProvider.overrideWith((ref) async => false),
+          hasTemporaryPasswordProvider
+              .overrideWith((ref) => Stream.value(false)),
           needsConsentProvider.overrideWith((ref) async => false),
           isBlockedForOverduePaymentProvider.overrideWith(
             (ref) async => throw Exception('sem rede'),
@@ -192,7 +195,8 @@ void main() {
           tenantAppConfigProvider
               .overrideWithValue(TenantAppConfig.development),
           currentAppUserProvider.overrideWith((ref) => Stream.value(appUser)),
-          hasTemporaryPasswordProvider.overrideWith((ref) async => false),
+          hasTemporaryPasswordProvider
+              .overrideWith((ref) => Stream.value(false)),
           firestoreProvider.overrideWithValue(fakeFirestore),
           functionsProvider.overrideWithValue(_MockFirebaseFunctions()),
         ],
@@ -231,7 +235,8 @@ void main() {
             tenantAppConfigProvider
                 .overrideWithValue(TenantAppConfig.development),
             currentAppUserProvider.overrideWith((ref) => Stream.value(manager)),
-            hasTemporaryPasswordProvider.overrideWith((ref) async => false),
+            hasTemporaryPasswordProvider
+                .overrideWith((ref) => Stream.value(false)),
             isBlockedForOverduePaymentProvider
                 .overrideWith((ref) async => false),
             firestoreProvider.overrideWithValue(fakeFirestore),
@@ -266,7 +271,8 @@ void main() {
             tenantAppConfigProvider
                 .overrideWithValue(TenantAppConfig.development),
             currentAppUserProvider.overrideWith((ref) => Stream.value(manager)),
-            hasTemporaryPasswordProvider.overrideWith((ref) async => false),
+            hasTemporaryPasswordProvider
+                .overrideWith((ref) => Stream.value(false)),
             isBlockedForOverduePaymentProvider
                 .overrideWith((ref) async => false),
             firestoreProvider.overrideWithValue(fakeFirestore),
@@ -302,7 +308,8 @@ void main() {
             tenantAppConfigProvider
                 .overrideWithValue(TenantAppConfig.development),
             currentAppUserProvider.overrideWith((ref) => Stream.value(appUser)),
-            hasTemporaryPasswordProvider.overrideWith((ref) async => false),
+            hasTemporaryPasswordProvider
+                .overrideWith((ref) => Stream.value(false)),
             needsConsentProvider.overrideWith((ref) async => true),
             isBlockedForOverduePaymentProvider
                 .overrideWith((ref) async => false),
@@ -341,7 +348,8 @@ void main() {
             tenantAppConfigProvider
                 .overrideWithValue(TenantAppConfig.development),
             currentAppUserProvider.overrideWith((ref) => Stream.value(appUser)),
-            hasTemporaryPasswordProvider.overrideWith((ref) async => false),
+            hasTemporaryPasswordProvider
+                .overrideWith((ref) => Stream.value(false)),
             needsConsentProvider.overrideWith((ref) async => true),
             isBlockedForOverduePaymentProvider
                 .overrideWith((ref) async => false),
@@ -370,7 +378,8 @@ void main() {
             tenantAppConfigProvider
                 .overrideWithValue(TenantAppConfig.development),
             currentAppUserProvider.overrideWith((ref) => Stream.value(appUser)),
-            hasTemporaryPasswordProvider.overrideWith((ref) async => false),
+            hasTemporaryPasswordProvider
+                .overrideWith((ref) => Stream.value(false)),
             needsConsentProvider.overrideWith((ref) async => false),
             isBlockedForOverduePaymentProvider
                 .overrideWith((ref) async => false),
@@ -400,7 +409,8 @@ void main() {
             tenantAppConfigProvider
                 .overrideWithValue(TenantAppConfig.development),
             currentAppUserProvider.overrideWith((ref) => Stream.value(appUser)),
-            hasTemporaryPasswordProvider.overrideWith((ref) async => false),
+            hasTemporaryPasswordProvider
+                .overrideWith((ref) => Stream.value(false)),
             isBlockedForOverduePaymentProvider
                 .overrideWith((ref) async => true),
           ],
@@ -428,7 +438,8 @@ void main() {
             tenantAppConfigProvider
                 .overrideWithValue(TenantAppConfig.development),
             currentAppUserProvider.overrideWith((ref) => Stream.value(appUser)),
-            hasTemporaryPasswordProvider.overrideWith((ref) async => false),
+            hasTemporaryPasswordProvider
+                .overrideWith((ref) => Stream.value(false)),
             isBlockedForOverduePaymentProvider
                 .overrideWith((ref) async => false),
             firestoreProvider.overrideWithValue(fakeFirestore),
@@ -441,6 +452,67 @@ void main() {
 
       expect(find.text('Aulas'), findsWidgets);
       expect(find.textContaining('Mensalidade em atraso'), findsNothing);
+    });
+  });
+
+  group('equipa com a conta desligada', () {
+    const instrutor =
+        AppUser(uid: 'i1', tenantId: 't1', roles: {Role.instructor});
+
+    Widget app(FakeFirebaseFirestore firestore) => ProviderScope(
+          overrides: [
+            environmentConfigProvider
+                .overrideWithValue(EnvironmentConfig.development),
+            tenantAppConfigProvider
+                .overrideWithValue(TenantAppConfig.development),
+            currentAppUserProvider
+                .overrideWith((ref) => Stream.value(instrutor)),
+            studioInfoProvider.overrideWith((ref) async => const StudioInfo()),
+            firestoreProvider.overrideWithValue(firestore),
+            functionsProvider.overrideWithValue(_MockFirebaseFunctions()),
+          ],
+          child: const MaterialApp(home: AuthGate()),
+        );
+
+    testWidgets('vê a explicação, e não a app', (tester) async {
+      final firestore = FakeFirebaseFirestore();
+      await firestore
+          .doc('tenants/t1/staff/i1')
+          .set({'name': 'Rui', 'status': 'inactive'});
+
+      await tester.pumpWidget(app(firestore));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Conta desativada'), findsOneWidget);
+      expect(find.text('Sair'), findsOneWidget);
+      expect(find.textContaining('Mensalidade'), findsNothing);
+    });
+
+    testWidgets('desligada com a app aberta, sai de qualquer ecrã',
+        (tester) async {
+      final firestore = FakeFirebaseFirestore();
+      final ficha = firestore.doc('tenants/t1/staff/i1');
+      await ficha.set({'name': 'Rui', 'status': 'active'});
+
+      await tester.pumpWidget(app(firestore));
+      await tester.pumpAndSettle();
+      expect(find.text('Conta desativada'), findsNothing);
+
+      unawaited(
+        tester.state<NavigatorState>(find.byType(Navigator).first).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(body: Text('Lista de alunos')),
+              ),
+            ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Lista de alunos'), findsOneWidget);
+
+      await ficha.update({'status': 'inactive'});
+      await tester.pumpAndSettle();
+
+      expect(find.text('Lista de alunos'), findsNothing);
+      expect(find.text('Conta desativada'), findsOneWidget);
     });
   });
 
@@ -469,7 +541,8 @@ void main() {
           publicScheduleProvider
               .overrideWith((ref) async => const PublicSchedule(entries: [])),
           studioInfoProvider.overrideWith((ref) async => const StudioInfo()),
-          hasTemporaryPasswordProvider.overrideWith((ref) async => false),
+          hasTemporaryPasswordProvider
+              .overrideWith((ref) => Stream.value(false)),
           needsConsentProvider.overrideWith((ref) async => false),
           isBlockedForOverduePaymentProvider.overrideWith((ref) async => false),
         ],

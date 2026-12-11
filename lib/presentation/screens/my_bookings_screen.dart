@@ -9,7 +9,12 @@ import '../../application/providers/tenant_context_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../domain/entities/booking.dart';
 import '../../domain/entities/session_occurrence.dart';
+import '../../domain/entities/usage_rule.dart';
 import '../widgets/design_system.dart';
+import '../widgets/class_name.dart';
+import '../../application/providers/modality_providers.dart';
+import '../../domain/entities/service.dart';
+import '../../core/utils/text_format.dart';
 
 /// UC10 — "Minhas marcações". Mostra as marcações do próprio membro e
 /// permite cancelar as que ainda estão para acontecer.
@@ -119,6 +124,8 @@ int _byStartThenCreated(Booking a, Booking b) {
   return a.createdAt.compareTo(b.createdAt);
 }
 
+final _dateFormat = DateFormat('EEE, d MMM · HH:mm', 'pt_PT');
+
 class _BookingTile extends ConsumerStatefulWidget {
   const _BookingTile({super.key, required this.booking, required this.isPast});
 
@@ -133,78 +140,27 @@ class _BookingTileState extends ConsumerState<_BookingTile> {
   bool _isCancelling = false;
   String? _error;
 
-  /// Fase 4 — pedido do Carlos: antes de cancelar, avisar se a
-  /// utilização semanal vai ou não ser devolvida, em vez de cancelar
-  /// silenciosamente. Isto é uma PREVISÃO calculada no cliente (a
-  /// autoridade continua a ser `cancelBooking.ts`, que devolve o
-  /// resultado REAL depois — ver `_cancel()`); por isso, quando algum
-  /// dado ainda não carregou, assume o cenário mais simples/otimista
-  /// (devolve utilização) em vez de alarmar com informação que pode
-  /// estar errada.
-  Future<bool> _confirm(DateTime? startAt) async {
-    final serviceId = widget.booking.serviceId;
-    final minNoticeHours =
-        await ref.read(minCancellationNoticeHoursProvider.future);
-    final rule = serviceId == null
-        ? null
-        : await ref.read(
-            applicableUsageRuleProvider(
-              (memberId: widget.booking.memberId, serviceId: serviceId),
-            ).future,
-          );
-
-    final ruleIsLimited = rule != null && !rule.isUnlimited;
-    final hoursUntilStart = startAt == null
-        ? null
-        : startAt.difference(DateTime.now()).inMinutes / 60;
-    final withinWindow = minNoticeHours <= 0 ||
-        hoursUntilStart == null ||
-        hoursUntilStart >= minNoticeHours;
-
-    if (!mounted) return false;
-
-    String message;
-    if (!ruleIsLimited) {
-      message = 'A vaga fica livre para outro membro.';
-    } else if (withinWindow) {
-      message = 'A vaga fica livre para outro membro, e a utilização desta '
-          'semana é devolvida.';
-    } else {
-      final hoursLabel = hoursUntilStart.floor().clamp(0, 999999);
-      message = 'Estás a cancelar com menos de ${minNoticeHours}h de '
-          'antecedência (a sessão é já daqui a ${hoursLabel}h). A vaga fica '
-          'livre, mas esta marcação continua a contar para o teu limite '
-          'semanal — a utilização NÃO é devolvida.';
-    }
-
+  Future<bool> _confirm(String title, DateTime? startAt) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Cancelar marcação?'),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Manter marcação'),
-          ),
-          FilledButton(
-            style: (ruleIsLimited && !withinWindow)
-                ? FilledButton.styleFrom(
-                    backgroundColor: Theme.of(dialogContext).colorScheme.error,
-                  )
-                : null,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Cancelar marcação'),
-          ),
-        ],
+      builder: (_) => _CancelDialog(
+        booking: widget.booking,
+        title: title,
+        startAt: startAt,
       ),
     );
     return confirmed ?? false;
   }
 
-  Future<void> _cancel(DateTime? startAt) async {
-    final confirmed = await _confirm(startAt);
+  Future<void> _cancel(String title, DateTime? startAt) async {
+    final confirmed = await _confirm(title, startAt);
     if (!confirmed || !mounted) return;
+
+    // Guardados antes de esperar: o servidor grava o cancelamento, o
+    // listener tira este cartão da lista, e só depois chega a resposta.
+    // Com `ref` e `context` de um cartão que já saiu, a mensagem perdia-se.
+    final container = ProviderScope.containerOf(context);
+    final messenger = ScaffoldMessenger.of(context);
 
     setState(() {
       _isCancelling = true;
@@ -229,7 +185,7 @@ class _BookingTileState extends ConsumerState<_BookingTile> {
       // o cancelamento é confirmado, sem esperar pela propagação do
       // snapshot (que contra o emulador real é quase instantânea, mas
       // não convém depender disso silenciosamente).
-      ref.invalidate(myBookingsProvider);
+      container.invalidate(myBookingsProvider);
       // Fase 4: se o cancelamento devolveu utilização (dentro da janela
       // de antecedência mínima — ver cancelBooking.ts), a barra "X/Y
       // sessões esta semana" no ecrã de marcação também precisa de
@@ -238,29 +194,31 @@ class _BookingTileState extends ConsumerState<_BookingTile> {
       final serviceId = booking.serviceId;
       final period = booking.period;
       if (serviceId != null && period != null) {
-        ref.invalidate(usageProvider((
+        container.invalidate(usageProvider((
           memberId: booking.memberId,
           serviceId: serviceId,
           period: period,
         )));
       }
-      if (!mounted) return;
+      if (!messenger.mounted) return;
       // Mensagem final PRECISA (não a previsão do diálogo) — vem
       // diretamente do que a Cloud Function realmente fez.
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             usageRefunded
-                ? 'Marcação cancelada — a utilização desta semana foi devolvida.'
-                : 'Marcação cancelada. Esta marcação continua a contar para o '
-                    'teu limite semanal.',
+                ? 'Marcação cancelada. Já não conta para o teu limite da semana.'
+                : 'Marcação cancelada. Continua a contar para o teu limite da '
+                    'semana.',
           ),
         ),
       );
     } on BookingNotFoundException catch (e) {
-      setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = e.toString());
     } catch (e) {
-      setState(() => _error = 'Não foi possível cancelar. Tenta novamente.');
+      if (mounted) {
+        setState(() => _error = 'Não foi possível cancelar. Tenta novamente.');
+      }
     } finally {
       if (mounted) setState(() => _isCancelling = false);
     }
@@ -268,32 +226,36 @@ class _BookingTileState extends ConsumerState<_BookingTile> {
 
   @override
   Widget build(BuildContext context) {
-    final dateFormat = DateFormat('EEE, d MMM · HH:mm', 'pt_PT');
     final booking = widget.booking;
     final isFreeTraining = booking.kind == BookingKind.freeTraining;
 
-    // A data vem da própria marcação. Só quando falta (marcações
-    // anteriores à Fase 11) é que se vai ler a ocorrência — e só nesse
-    // caso se paga a leitura extra.
-    final needsOccurrence = booking.startAt == null && !isFreeTraining;
-    final occurrenceAsync = needsOccurrence
+    // A data vem da própria marcação; a ocorrência lê-se pela MODALIDADE,
+    // que a marcação não guarda. Sem ela a lista era "Aula de Grupo"
+    // repetido, e quem tinha Pilates e HIIT não sabia qual cancelar.
+    final occurrenceAsync = !isFreeTraining
         ? ref.watch(occurrenceProvider(booking.occurrenceId))
         : const AsyncValue<SessionOccurrence?>.data(null);
     final startAt = booking.startAt ?? occurrenceAsync.valueOrNull?.startAt;
 
-    final servicesById = {
-      for (final s in ref.watch(servicesProvider).valueOrNull ?? const [])
+    final servicesById = <String, Service>{
+      for (final s
+          in ref.watch(servicesProvider).valueOrNull ?? const <Service>[])
         s.id: s,
     };
     final serviceId =
         booking.serviceId ?? occurrenceAsync.valueOrNull?.serviceId;
     final title = isFreeTraining
         ? 'Treino livre'
-        : (serviceId == null ? 'Marcação' : servicesById[serviceId]?.name) ??
-            'Marcação';
+        : classNameOf(
+            modalityId: occurrenceAsync.valueOrNull?.modalityId,
+            serviceId: serviceId,
+            modalitiesById:
+                modalitiesByIdOf(ref.watch(modalitiesProvider).valueOrNull),
+            servicesById: servicesById,
+          );
 
     final subtitleText = startAt != null
-        ? dateFormat.format(startAt)
+        ? _dateFormat.format(startAt)
         : occurrenceAsync.isLoading
             ? 'A carregar…'
             : 'Sessão já não disponível';
@@ -343,7 +305,7 @@ class _BookingTileState extends ConsumerState<_BookingTile> {
                 )
               else
                 TextButton(
-                  onPressed: () => _cancel(startAt),
+                  onPressed: () => _cancel(title, startAt),
                   child: const Text('Cancelar'),
                 ),
             ],
@@ -356,6 +318,105 @@ class _BookingTileState extends ConsumerState<_BookingTile> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Fase 4 — pedido do Carlos: antes de cancelar, avisar se a utilização
+/// semanal vai ou não ser devolvida, em vez de cancelar silenciosamente.
+/// Isto é uma PREVISÃO calculada no cliente (a autoridade continua a ser
+/// `cancelBooking.ts`, que devolve o resultado REAL depois — ver
+/// `_cancel()`); por isso, se algum dado falhar, assume o cenário mais
+/// simples (só liberta a vaga) em vez de alarmar com informação que pode
+/// estar errada.
+///
+/// Versão 1.0.5 — os dados eram lidos ANTES de abrir o diálogo: até três
+/// idas à rede com o ecrã parado, e quem tocava em "Cancelar" não tinha
+/// como saber se o toque tinha pegado. Agora o diálogo abre no toque e a
+/// frase completa-se lá dentro.
+class _CancelDialog extends ConsumerWidget {
+  const _CancelDialog({
+    required this.booking,
+    required this.title,
+    required this.startAt,
+  });
+
+  final Booking booking;
+
+  /// A aula, pelo nome. O diálogo perguntava "Cancelar marcação?" sem
+  /// dizer qual — e quem se enganou na linha só dava por isso depois.
+  final String title;
+  final DateTime? startAt;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final serviceId = booking.serviceId;
+    final noticeAsync = ref.watch(minCancellationNoticeHoursProvider);
+    final ruleAsync = serviceId == null
+        ? const AsyncValue<UsageRule?>.data(null)
+        : ref.watch(applicableUsageRuleProvider(
+            (memberId: booking.memberId, serviceId: serviceId),
+          ));
+
+    final checking = noticeAsync.isLoading || ruleAsync.isLoading;
+    final minNoticeHours = noticeAsync.valueOrNull ?? 0;
+    final rule = ruleAsync.valueOrNull;
+    final ruleIsLimited = rule != null && !rule.isUnlimited;
+    final hoursUntilStart = startAt == null
+        ? null
+        : startAt!.difference(DateTime.now()).inMinutes / 60;
+    final withinWindow = minNoticeHours <= 0 ||
+        hoursUntilStart == null ||
+        hoursUntilStart >= minNoticeHours;
+
+    final String message;
+    if (checking) {
+      // Não se bloqueia o botão: em rede má isto podia ser muito tempo, e
+      // quem quer cancelar tem de poder. Mas diz-se o que falta saber.
+      message = 'A vaga fica livre para outra pessoa. A confirmar se a '
+          'aula deixa de contar para o teu limite da semana…';
+    } else if (!ruleIsLimited) {
+      message = 'A vaga fica livre para outra pessoa.';
+    } else if (withinWindow) {
+      message = 'A vaga fica livre para outra pessoa, e a aula deixa de '
+          'contar para o teu limite da semana.';
+    } else {
+      message = 'Faltam menos de ${plural(minNoticeHours, 'hora', 'horas')} '
+          'para a aula. Podes cancelar na mesma, mas ela continua a contar '
+          'para o teu limite da semana.';
+    }
+
+    return AlertDialog(
+      title: const Text('Cancelar marcação?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            startAt == null
+                ? title
+                : '$title · ${_dateFormat.format(startAt!)}',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 10),
+          Text(message),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Manter marcação'),
+        ),
+        FilledButton(
+          style: (!checking && ruleIsLimited && !withinWindow)
+              ? FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                )
+              : null,
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Cancelar marcação'),
+        ),
+      ],
     );
   }
 }

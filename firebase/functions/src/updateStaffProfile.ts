@@ -32,7 +32,7 @@ const inputSchema = z.object({
  * entrar com um email que já não bate certo com o Firestore.
  */
 export const updateStaffProfile = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
 
   const { staffId, name, email, phone, birthDate, address, nif, emergencyContact } = parseInput(inputSchema, request.data);
 
@@ -46,7 +46,7 @@ export const updateStaffProfile = onCall(async (request) => {
 
   const snap = await staffRef.get();
   if (!snap.exists) {
-    throw new HttpsError('not-found', 'Este membro de staff já não existe.');
+    throw new HttpsError('not-found', 'Esta conta já não existe.');
   }
   const current = snap.data() as { name?: string; email?: string };
 

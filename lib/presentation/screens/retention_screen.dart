@@ -81,7 +81,11 @@ class _Body extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Row(
+        // A mesma altura para os três: cada um tinha a do seu texto, e
+        // pareciam desalinhados.
+        IntrinsicHeight(
+            child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: _Stat(
@@ -118,7 +122,7 @@ class _Body extends ConsumerWidget {
               ),
             ),
           ],
-        ),
+        )),
         const SizedBox(height: 20),
         const Text(
           'Quem não aparece há',

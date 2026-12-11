@@ -89,7 +89,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // O diálogo abre com "Ilimitado" já selecionado por omissão.
-    expect(find.text('Regra de utilização'), findsOneWidget);
+    expect(find.text('Limite de aulas'), findsOneWidget);
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
 

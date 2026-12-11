@@ -53,7 +53,7 @@ async function collectionToArray(
  */
 export const exportMemberData =
     onCall({ timeoutSeconds: 300 }, async (request) => {
-  const caller = requireAuthenticated(request);
+  const caller = await requireAuthenticated(request);
   // lê a app inteira de um membro; um pedido de RGPD é raro, cinco
   // em cinco minutos é folgado
   await enforceRateLimit({

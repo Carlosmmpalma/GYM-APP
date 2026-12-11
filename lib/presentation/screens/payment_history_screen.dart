@@ -10,6 +10,7 @@ import '../widgets/design_system.dart';
 import '../widgets/status_pills.dart';
 import 'manage_payments_screen.dart' show showPaymentStatusDialog;
 import '../widgets/catalogue_delete.dart';
+import '../../core/utils/text_format.dart';
 
 /// Fase 9 (UC27 fechado) — "um registo por mês, nunca só o estado
 /// atual" (mockup: "Histórico de mensalidades"). Acessível ao Gestor
@@ -78,7 +79,7 @@ class PaymentHistoryScreen extends ConsumerWidget {
                         title:
                             Text(paymentMonthLabel(record.month, record.year)),
                         subtitle: record.amount != null
-                            ? Text('€ ${record.amount!.toStringAsFixed(2)}')
+                            ? Text(formatMoney(record.amount!))
                             : null,
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,

@@ -97,13 +97,13 @@ class ManagerScreen extends StatelessWidget {
             _Item(
               icon: Icons.event_repeat_outlined,
               title: 'Aulas / Horários',
-              subtitle: 'Séries semanais e sessões "só esta data"',
+              subtitle: 'As aulas de todas as semanas e as de um só dia',
               screen: ManageSeriesScreen(),
             ),
             _Item(
               icon: Icons.self_improvement_outlined,
               title: 'Treino livre',
-              subtitle: 'Configurar, aprovar e publicar a grelha semanal',
+              subtitle: 'Criar e publicar os horários de cada semana',
               screen: ManageFreeTrainingScreen(),
             ),
             _Item(
@@ -116,7 +116,7 @@ class ManagerScreen extends StatelessWidget {
         ),
         _Group(
           label: 'Dinheiro',
-          hint: 'Mensalidades — registo manual, sem gateway.',
+          hint: 'Mensalidades. A app regista, não cobra.',
           items: [
             _Item(
               icon: Icons.payments_outlined,
@@ -154,7 +154,7 @@ class ManagerScreen extends StatelessWidget {
             _Item(
               icon: Icons.notifications_outlined,
               title: 'Notificar um membro',
-              subtitle: 'Enviar uma mensagem push a um aluno',
+              subtitle: 'Enviar um aviso para o telemóvel de um aluno',
               screen: SendNotificationScreen(),
             ),
             _Item(

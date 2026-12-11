@@ -162,7 +162,7 @@ describe('deleteCatalogueEntry', () => {
       expect.unreachable('devia ter recusado');
     } catch (error) {
       const details = (error as { details?: { blockers?: string[] } }).details;
-      expect(details?.blockers).toContain('1 série(s) de aulas');
+      expect(details?.blockers).toContain('1 série de aulas');
     }
 
     const after = await db.doc(`tenants/${TENANT_ID}/services/svc_usado`).get();
@@ -212,7 +212,7 @@ describe('deleteCatalogueEntry', () => {
       expect.unreachable('devia ter recusado');
     } catch (error) {
       const details = (error as { details?: { blockers?: string[] } }).details;
-      expect(details?.blockers).toContain('1 plano(s) que o incluem');
+      expect(details?.blockers).toContain('1 plano que o inclui');
     }
   });
 
@@ -259,7 +259,7 @@ describe('deleteCatalogueEntry', () => {
       expect.unreachable('devia ter recusado');
     } catch (error) {
       const details = (error as { details?: { blockers?: string[] } }).details;
-      expect(details?.blockers).toContain('1 subscrição(ões) de membros');
+      expect(details?.blockers).toContain('1 atribuição a alunos (atual ou antiga)');
     }
   });
 
@@ -290,7 +290,7 @@ describe('deleteCatalogueEntry', () => {
       expect.unreachable('devia ter recusado');
     } catch (error) {
       const details = (error as { details?: { blockers?: string[] } }).details;
-      expect(details?.blockers).toContain('1 instrutor(es) com esta modalidade atribuída');
+      expect(details?.blockers).toContain('1 instrutor com esta modalidade');
     }
   });
 
@@ -328,7 +328,7 @@ describe('deleteCatalogueEntry', () => {
       expect.unreachable('devia ter recusado');
     } catch (error) {
       const details = (error as { details?: { blockers?: string[] } }).details;
-      expect(details?.blockers).toContain('1 prescrição(ões) em planos de alunos');
+      expect(details?.blockers).toContain('1 vez em planos de treino');
     }
   });
 
@@ -371,7 +371,7 @@ describe('deleteCatalogueEntry', () => {
       expect.unreachable('devia ter recusado');
     } catch (error) {
       const details = (error as { details?: { blockers?: string[] } }).details;
-      expect(details?.blockers).toContain('1 aula(s) já geradas por esta série');
+      expect(details?.blockers).toContain('1 aula já criada por esta série');
     }
   });
 
@@ -458,7 +458,7 @@ describe('deleteCatalogueEntry', () => {
       expect.unreachable('devia ter recusado');
     } catch (error) {
       const details = (error as { details?: { blockers?: string[] } }).details;
-      expect(details?.blockers).toContain('2 aluno(s) inscritos');
+      expect(details?.blockers).toContain('2 alunos inscritos');
     }
   });
 
@@ -518,7 +518,7 @@ describe('deleteCatalogueEntry', () => {
       expect.unreachable('devia ter recusado');
     } catch (error) {
       const details = (error as { details?: { blockers?: string[] } }).details;
-      expect(details?.blockers).toContain('1 exercício(s) nesta categoria');
+      expect(details?.blockers).toContain('1 exercício nesta categoria');
     }
   });
 
@@ -585,7 +585,7 @@ describe('deleteCatalogueEntry', () => {
       expect.unreachable('devia ter recusado');
     } catch (error) {
       const details = (error as { details?: { blockers?: string[] } }).details;
-      expect(details?.blockers).toContain('1 bloco(s) com alunos inscritos');
+      expect(details?.blockers).toContain('1 bloco com alunos inscritos');
     }
 
     // E nada foi apagado — nem o bloco vazio.

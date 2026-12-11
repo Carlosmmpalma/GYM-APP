@@ -20,8 +20,27 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Da equipa, mas com a conta desligada em Gestão.
+    //
+    // Os papéis vêm do token, e o token não sabe que a conta foi
+    // desligada: até aqui um instrutor que saísse do estúdio continuava a
+    // ler a lista de alunos. `onStaffStatusChanged` bloqueia o login, mas
+    // um token já emitido vale até uma hora — é essa hora que isto fecha.
+    //
+    // Só custa uma leitura a quem é da equipa. Para um aluno, a primeira
+    // condição responde sozinha. `exists()` antes do `get()` porque um
+    // `get()` a um documento que não existe rebenta a regra.
+    function isDeactivatedStaff(tenantId) {
+      let staffPath = /databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid);
+      return request.auth.token.get('roles', []).hasAny(['manager', 'instructor'])
+        && exists(staffPath)
+        && get(staffPath).data.get('status', 'active') == 'inactive';
+    }
+
     function belongsToTenant(tenantId) {
-      return isSignedIn() && request.auth.token.tenantId == tenantId;
+      return isSignedIn()
+        && request.auth.token.tenantId == tenantId
+        && !isDeactivatedStaff(tenantId);
     }
 
     // Fase 3 — primeira regra que distingue Manager de outros roles.
@@ -353,8 +372,18 @@ service cloud.firestore {
     // Por isso mesmo, os dados pessoais deixaram de estar aqui — ver o
     // `match /private/` abaixo.
     match /tenants/{tenantId}/staff/{staffId} {
-      allow read: if belongsToTenant(tenantId);
-      allow write: if isManager(tenantId);
+      // O próprio lê sempre o seu, mesmo desligado: é como a app fica a
+      // saber que tem de mostrar "Conta desativada" em vez de erros.
+      allow read: if belongsToTenant(tenantId)
+        || (isSignedIn()
+          && request.auth.token.tenantId == tenantId
+          && request.auth.uid == staffId);
+      allow create, delete: if isManager(tenantId);
+      // Um Gestor não se desliga a si próprio: ficava fora da app, e se
+      // fosse o único não havia quem o voltasse a ligar.
+      allow update: if isManager(tenantId)
+        && !(request.auth.uid == staffId
+          && request.resource.data.get('status', 'active') == 'inactive');
 
       // Última ronda — morada, NIF, data de nascimento e contacto de
       // emergência do staff estavam no documento acima, legível por

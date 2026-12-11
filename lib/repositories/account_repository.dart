@@ -6,7 +6,18 @@ import '../domain/entities/app_user.dart';
 /// (Fase 3+), para não acoplar este repository a todo o perfil do
 /// membro antes de existir ecrã que precise disso.
 abstract class AccountRepository {
-  Future<bool> hasTemporaryPassword(AppUser user);
+  /// Se esta conta ainda tem de trocar a password temporária.
+  ///
+  /// Responde primeiro com o que está no telemóvel e corrige-se se o
+  /// servidor disser outra coisa. Ver a implementação para o que NÃO se
+  /// aceita só da cache.
+  Stream<bool> watchHasTemporaryPassword(AppUser user);
+
+  /// Se esta pessoa é da equipa e o Gestor lhe desligou a conta.
+  ///
+  /// Sempre `false` para um aluno. Quem corta o acesso é o servidor; isto
+  /// serve só para a app mostrar uma explicação em vez de erros.
+  Stream<bool> watchIsDeactivated(AppUser user);
 
   /// Define a password definitiva E limpa a flag, de uma vez.
   ///

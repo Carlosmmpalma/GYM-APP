@@ -1,3 +1,4 @@
+import { tenantTimeZone } from './lib/timeZone';
 import { Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
@@ -27,7 +28,7 @@ const inputSchema = z.object({
  * Instrutor).
  */
 export const removeMembersFromOccurrence = onCall(async (request) => {
-  const caller = requireManagerOrInstructor(request);
+  const caller = await requireManagerOrInstructor(request);
 
   const { occurrenceId, memberIds, newCapacity } = parseInput(inputSchema, request.data);
 
@@ -70,12 +71,12 @@ export const removeMembersFromOccurrence = onCall(async (request) => {
   // erro: o `notifyMembers` nunca lança (ver `lib/notifications.ts`),
   // mas mesmo assim a remoção já está confirmada neste ponto.
   if (result.removed.length > 0) {
-    const when = result.startAt ? describeOccurrence(result.startAt) : 'uma sessão marcada';
+    const when = result.startAt ? ` de ${describeOccurrence(result.startAt, await tenantTimeZone(tenantRef))}` : '';
     await notifyMembers(
       tenantRef,
       result.removed,
       'Marcação cancelada pelo estúdio',
-      `A tua marcação de ${when} foi cancelada. A sessão volta ao teu limite semanal.`,
+      `A tua marcação${when} foi cancelada. Não conta para o teu limite da semana.`,
     );
   }
 

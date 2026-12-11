@@ -7866,6 +7866,279 @@ node --check build/web/flutter_bootstrap.js
 elas. Corre os dois na mesma sessão:
 `firebase emulators:exec --project=demo-gym-saas-dev --only firestore,functions,auth,storage "npm --prefix firebase/scripts run seed && npm --prefix firebase/tests test"`.)
 
+## Release 1.0.5 — o reset que não chegava, e o treino que demorava
+
+Duas queixas de produção.
+
+### "Peço a password nova e não recebo nada"
+
+Um aluno entra por nº de sócio, e a conta dele no Firebase Auth tem um
+email **inventado** (`member-000123@….gymsaas.internal`). O email da
+ficha é só contacto: o Firebase não sabe que existe. Por isso nenhum
+aluno podia receber o reset, tivesse ou não email — e, com a proteção
+contra enumeração, `sendPasswordResetEmail` responde com sucesso mesmo
+sem conta nenhuma. A app dizia "enviado".
+
+Agora há a função `requestPasswordReset`, que aceita nº de sócio ou
+email, gera o link para a conta certa e envia-o **para o email da
+ficha**. Sem email na ficha, a app diz que não há para onde enviar e dá
+o contacto do estúdio.
+
+* **Precisa de um servidor de email** (segredo `SMTP_URL`). Sem o
+  segredo, o `firebase deploy --only functions` não passa. Ver
+  `LANCAMENTO.md`, secção 2.
+* **Publicar as funções ANTES da app.** A 1.0.5 a falar com funções
+  antigas não consegue recuperar password nenhuma.
+* É a única função sem sessão, e revela se um nº de sócio tem email na
+  ficha. Escolha consciente, com limites por origem, global e por conta.
+
+### "Às vezes demora a marcar"
+
+O botão "Série N" ficava desativado até o **servidor** confirmar a
+série anterior. A série via-se logo na lista, mas a seguinte não se
+podia marcar durante a ida e volta — e, sem rede, nunca mais.
+
+* O botão desbloqueia quando a série se vê no ecrã
+  (`ExerciseLogger._write`). Uma recusa tardia do servidor continua a
+  ser mostrada.
+* Corrigir, apagar e anular deixaram as transações e passaram a
+  `arrayRemove`/`arrayUnion`. Não era opcional: a transação lê o
+  servidor, e "anular a última" apagava a série errada quando a última
+  ainda não tinha subido.
+* "Terminar", "Iniciar" e a troca de treino esperam 0,8 s, no máximo,
+  pelo servidor. Iniciar/terminar a turma corre em paralelo, e não aluno
+  a aluno.
+* "Da última vez: 60 kg" lia até **200** documentos por exercício (e por
+  aluno, na aula de grupo) para mostrar um. Lê um.
+* Os nomes dos exercícios e o botão do vídeo vêm da cache. Antes, a cada
+  aluno para que se deslizasse esperava-se pelo servidor, e o cartão
+  mostrava o id.
+
+### "Às vezes demora a ver vídeos"
+
+Os leitores do iOS e do Android não guardam nada: cada abertura
+descarregava o ficheiro inteiro outra vez (o `Cache-Control` só serve a
+web). Agora fica no telemóvel depois de visto (`VideoFileCache`, 30
+dias, até 300 MB). Cada upload passou a ter um caminho novo, para que
+substituir um vídeo não deixe ninguém a ver o antigo.
+
+### A varredura de performance que se seguiu
+
+A pedido, procurou-se o resto dos sítios lentos. Dois dos achados não
+eram lentidão, eram erros.
+
+#### 🔴 As marcações novas desapareciam a partir das 100
+
+`watchMyBookings` lia as 100 marcações mais ANTIGAS. Quem passasse desse
+número marcava uma aula e não a via. Lê agora a partir de 60 dias atrás,
+por data, até 250 (`my_bookings_query_test.dart`).
+
+#### 🔴 A lista de espera avisava "Entraste na aula!" sem marcar
+
+`waitlist.ts` ignorava o resultado da marcação. Quem já tinha gasto o
+limite da semana recebia o aviso e ficava sem lugar. Agora quem não pode
+entrar fica na fila, e a vaga passa ao seguinte.
+
+#### O arranque esperava pelo servidor
+
+Num `get()`, o Firestore pergunta primeiro ao servidor e só desiste ao
+fim de 10 s; `snapshots()` mostra logo a cache. O arranque tinha vários
+`get()` em fila. Além disso, o token de sessão dura uma hora: passado
+esse tempo, abrir a app sem rede ficava à espera de um token novo.
+
+* As regras do estúdio, os planos e a password provisória passaram a
+  `watch…`. Uma password que **não** é provisória decide-se pela cache;
+  uma que é (ou de que nada se sabe) continua a perguntar ao servidor.
+* `LastSessionStore` guarda uid, estúdio e papéis da última sessão. Só
+  serve para desenhar o ecrã: quem autoriza leituras e escritas
+  continuam a ser as Rules, com o token.
+* Os textos usavam letras descarregadas da Google na primeira abertura.
+  Vão agora dentro da app (`assets/fonts/`, 411 KB). Usar um peso novo do
+  Inter ou do Oswald obriga a juntar lá o ficheiro
+  (`bundled_fonts_test.dart`).
+
+#### Marcar, cancelar e guardar
+
+* `createBooking`, `cancelBooking` e os dois do treino livre leem em
+  paralelo. A verificação de elegibilidade que a app fazia antes saiu: o
+  servidor já a repetia, e é ele que decide.
+* O diálogo de "Cancelar" abre no toque e completa o texto lá dentro.
+  Antes esperava pelo servidor sem nada no ecrã.
+* Avaliações, perfil e exercícios sem vídeo usam `writeOrQueue`: sem
+  rede, guardam no telemóvel e sincronizam depois.
+
+| Idas ao Firestore em fila | Antes | Depois |
+|---|---|---|
+| Marcar uma aula | 11 | 6 |
+| Cancelar | 10,5 | 5,8 |
+
+#### Como foi verificado
+
+Com a app Android num emulador, um servidor que aceita ligações e nunca
+responde, e o relógio adiantado três horas (token expirado): ecrã
+principal em cerca de 4 s, com a próxima marcação à vista. Marcar e
+cancelar foi feito de ponta a ponta na versão web.
+
+No Android, a versão de desenvolvimento **não arranca** sem retirar o
+`FirebaseInitProvider` (o `google-services.json` é o de produção e dá
+`duplicate-app`). Mesmo sem ele, as funções não são chamadas, e o mais
+provável é ser pela chave de API falsa. Não afeta as lojas; afeta quem
+quiser testar num Android contra os emuladores.
+
+#### O que ficou de fora
+
+* **Atribuir muitos alunos a uma série inteira** continua a ser feito
+  aluno a aluno. No ambiente de teste, 20 alunos × 9 semanas passou de
+  36 s para 19 s por arrasto, mas a app desiste aos 60 s e o servidor
+  continua até aos 120 s.
+* **Comprimir os vídeos no servidor** (ver acima). Tem custo mensal.
+* **`minInstances`** continua a 0: a primeira marcação depois de uma
+  pausa paga o arranque da função.
+
+### A última revisão antes de publicar
+
+Cada um foi reproduzido com um teste antes de ser corrigido, exceto os
+que o dizem.
+
+* **22,5 kg gravava-se como 23.** O campo da série seguinte e o diálogo
+  de corrigir arredondavam ao quilo. Agora passa tudo por `formatLoad`.
+* **"Da última vez" não preenchia o campo da carga.** O histórico chega
+  depois do primeiro desenho, e o campo já tinha ficado com a do plano.
+* **A lista de espera** marcava pessoas em aulas que já tinham começado e
+  em duas aulas à mesma hora; e, com onze ou mais sem sessões à frente,
+  não chegava a quem vinha a seguir.
+* **Cancelar sem mensagem.** O cartão podia sair da lista antes de a
+  função responder, e não se sabia se a sessão fora devolvida.
+* **Reset por email**: falhava quando a ficha tinha a maiúscula que o
+  teclado põe (`Ana@…`) e a pessoa escrevia em minúsculas.
+* Definições que não se atualizavam depois de guardar, e um `setState`
+  fora de tempo ao trocar a password (vistos a ler, sem teste próprio).
+
+### A recuperação de password com a cara do estúdio
+
+O primeiro envio real chegou, mas ao spam, e o link abria a página do
+Firebase: em branco, sem marca, a mostrar o email inventado do aluno.
+
+* **`web/recuperar/index.html`** substitui essa página. HTML simples e
+  não um ecrã da app: abre-se do email, no telemóvel, e a app web são
+  vários megabytes para escrever uma password. Mostra o nº de sócio.
+* **O código vai a seguir ao `#`**, para não ficar nos registos de nenhum
+  servidor. A função aponta para `https://<projeto>.web.app/recuperar/`;
+  com domínio próprio, define-se `RESET_PAGE_URL`.
+* **Publica-se o hosting antes da função**, senão os emails apontam para
+  uma página que ainda não existe.
+* **`ForgotPasswordScreen`**: o pedido saiu do ecrã de entrada, onde o
+  campo da password continuava à frente de quem disse que não a sabe. O
+  aviso do spam fica no ecrã, em vez de desaparecer ao fim de 8 segundos.
+* **Os emails que o próprio Firebase envia continuam a abrir a página
+  dele.** O endereço do link não se consegue mudar neste projeto: a API
+  responde `EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED` e a consola também falha
+  (10/12/2026). Só acontece ao staff, na app anterior à 1.0.5 ou quando o
+  nosso SMTP falha (`use_auth`). A página já aceita o formato dele, para
+  o dia em que a mudança seja permitida.
+* **O spam não fica resolvido por código.** O email passou a ter a marca
+  e a explicar-se melhor, mas o que pesa é o remetente: um Gmail novo a
+  falar de passwords. A solução é um domínio do estúdio, com SPF, DKIM e
+  DMARC.
+
+### Todos os ecrãs, vistos um a um
+
+Auditoria de aspeto e de linguagem: cerca de 50 ecrãs de visitante, aluno,
+instrutor e gestor (375 de largura, alguns a 1280), mais as páginas web,
+com dados de um estúdio a funcionar. O padrão do que estava mal foi quase
+sempre o mesmo: **o ecrã falava a língua do código.**
+
+* **As aulas chamam-se pela modalidade.** Seis aulas seguidas diziam "Aula
+  de Grupo" (o serviço, que é faturação). `classNameOf`: modalidade, senão
+  serviço, senão "Aula". Nunca o id interno.
+* **Números em português.** `54,90 €`, `34,1 t`, `3 aulas`, em vez de
+  `54.90 EUR`, `34.1 t`, `3 aula(s)`. Tudo em `text_format.dart`, e
+  `lib/plural.ts` no servidor.
+* **Palavras de programador fora**: "tenant", "ocorrência", "gerar",
+  "gateway", "push", "(UC22)", `instructor`. E quatro `$e` crus.
+* **Frases que tinham deixado de ser verdade.** O botão de sair dizia que só
+  o estúdio repunha a password. A `/ajuda/` mandava entrar num grupo do
+  Google e instalar o TestFlight, com a app pública nas duas lojas: foi
+  reescrita, e o `#suporte` manteve-se porque é o endereço dado às lojas.
+* **A avaliação física gravava notas que ninguém deu.** Os cinco campos da
+  condição física abriam em "Fraca"; agora são obrigatórios.
+* **As notificações dizem o dia e a hora** ("sábado, 12/12, às 19:00"). O
+  comentário antigo dizia que era impossível saber a hora de Lisboa no
+  servidor; o `Intl` sabe, e `notification-text.test.ts` prova-o no verão.
+* **`/privacidade/` em modo escuro** tinha letras brancas em fundo branco
+  precisamente no bloco que identifica o programador.
+* **No computador** o conteúdo fica numa coluna de 960 px (`LarguraDeLeitura`).
+* Interruptores ligados sem botão visível, menus em Oswald itálico, o botão
+  "Atribuir novo plano" por cima de "Guardar dados", e a conta inativa e a
+  password temporária sem marca nem saída.
+
+Dois testes de marcação falhavam depois das 22h: criavam a aula "daqui a um
+dia e duas horas", que a essa hora já é outro dia, e o ecrã só mostra um.
+
+Encontrado aqui, e resolvido na secção seguinte: desligar alguém da equipa
+não lhe tirava o acesso.
+
+Não visto: telemóveis a sério, o ecrã do vídeo a tocar, e cerca de 45 dos diálogos, revistos só no
+código.
+
+### Desligar alguém da equipa tira-lhe mesmo o acesso
+
+O `status: inactive` vivia só no documento. Os papéis vêm do token, e nem
+as regras nem as funções olhavam para o `status`: um instrutor que saísse do
+estúdio continuava a entrar e a ler a lista de alunos. São três portas:
+
+* **O login** — `onStaffStatusChanged` bloqueia a conta no Firebase Auth, e
+  desbloqueia-a ao religar. É um trigger e não um passo de
+  `deactivateInstructor` porque um Gestor que não dá aulas é desligado por
+  escrita direta, e as versões já instaladas nos telemóveis fazem-no assim.
+  Lê o estado atual do documento, e não o do evento, porque os eventos podem
+  chegar fora de ordem.
+* **As leituras diretas** — `isDeactivatedStaff` nas Security Rules.
+* **As funções** — `assertStaffActive` em `lib/callerContext.ts`. Os guardas
+  passaram a ser assíncronos: `await requireManager(request)`.
+
+As duas últimas existem porque bloquear o login não mata o token que a
+pessoa já tem, e esse vale até uma hora. Custam uma leitura por pedido, e só
+a quem é da equipa; um aluno não paga nada.
+
+Na app, quem é desligado vê "Conta desativada", mesmo com outros ecrãs
+abertos. Para isso a própria ficha continua legível para o próprio.
+
+**Um Gestor não se desliga a si próprio**, nem pela app, nem pelas regras,
+nem pela função. Agora que desligar corta mesmo o acesso, o único Gestor de
+um estúdio ficava fora sem ninguém que o religasse.
+
+Contas desligadas ANTES disto: as regras e as funções já as recusam, mas o
+login só fica bloqueado quando o `status` mudar. Para essas há
+`firebase/scripts/disable-inactive-staff.mjs`, que se corre uma vez.
+
+**Os alunos ficam como estavam**: um aluno inativo entra e vê o que é dele,
+mas não marca. **Por fechar:** as regras do Storage não leem o `status` — com
+um token antigo, um instrutor desligado ainda chega aos vídeos e às fotos
+durante essa hora. Não há lá dados de saúde.
+
+Provado em `firebase/tests/deactivated-staff.test.ts`, com um token obtido
+antes de a conta ser desligada.
+
+### O que NÃO está resolvido nem verificado
+
+* **A primeira vez que cada pessoa abre um vídeo** continua dependente
+  do tamanho do ficheiro. Aceitam-se 100 MB tal como o telemóvel os
+  gravou; o que resolve é comprimir no servidor ao carregar.
+* **Não foi medido num telemóvel numa rede fraca.** Os testes provam que
+  nada espera pelo servidor (`exercise_logger_test.dart`) e que marcar,
+  corrigir e anular sem rede sincroniza certo (`live-sets-offline.test.ts`,
+  SDK e Rules a sério).
+* **A leitura do vídeo guardado, no iOS**, não foi testada. Se o ficheiro
+  não abrir, cai-se na rede, como antes.
+* **Trocar a password temporária deve fechar a sessão** até uma hora
+  depois: mudá-la pelo servidor invalida as sessões abertas, incluindo a
+  de quem a mudou. O emulador avança a data mas não aplica a regra, por
+  isso falta confirmar em produção (uma conta nova, trocar a password,
+  e ver se ao fim de uma hora pede login outra vez).
+* **A entrega do email** foi testada até ao servidor SMTP, com um falso.
+  Se vai para o spam depende do fornecedor escolhido.
+
 ## Próximo passo
 
 Fechar o que resta do re-skin (avaliações do Aluno, formulários do

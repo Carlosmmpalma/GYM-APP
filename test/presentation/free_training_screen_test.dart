@@ -225,7 +225,7 @@ void main() {
     await tester.pumpWidget(buildApp(repository));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('6 vaga(s) restante(s)'), findsOneWidget);
+    expect(find.text('6 vagas'), findsOneWidget);
     expect(find.text('Reservar'), findsOneWidget);
 
     await tester.tap(find.text('Reservar'));

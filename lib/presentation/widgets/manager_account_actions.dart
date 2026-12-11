@@ -39,11 +39,10 @@ class _ResetPasswordTileState extends ConsumerState<ResetPasswordTile> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Repor a password'),
         content: Text(
-          'Vai ser gerada uma password temporária para '
-          '${widget.displayName}. A password atual deixa de funcionar '
-          'imediatamente e as sessões abertas noutros dispositivos são '
-          'fechadas.\n\n'
-          'No primeiro login, a app obriga a escolher uma nova.',
+          '${widget.displayName} passa a entrar com uma password '
+          'temporária, que te mostramos a seguir. A atual deixa logo de '
+          'funcionar.\n\n'
+          'Quando entrar, a app pede-lhe para escolher uma nova.',
           style: const TextStyle(fontSize: 13, height: 1.45),
         ),
         actions: [
@@ -225,8 +224,7 @@ class _StaffRolesCardState extends ConsumerState<StaffRolesCard> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Um membro do staff tem de ter pelo menos um papel. Para lhe '
-            'tirar o acesso, desliga "Staff ativo".',
+            'Quem é da equipa tem de ter pelo menos um papel.',
           ),
         ),
       );

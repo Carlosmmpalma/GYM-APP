@@ -15,6 +15,8 @@ import '../widgets/design_system.dart';
 import 'manage_series_screen.dart';
 import '../../core/utils/time_range.dart';
 import '../widgets/time_range_field.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/text_format.dart';
 
 final _conflictTimeFormat = DateFormat('HH:mm', 'pt_PT');
 
@@ -150,6 +152,7 @@ class _CreateSeriesScreenState extends ConsumerState<CreateSeriesScreen> {
                     );
                   }
                   return DropdownButtonFormField<Service>(
+                    style: AppTheme.fieldText,
                     isExpanded: true,
                     initialValue: _service,
                     decoration: const InputDecoration(labelText: 'Serviço'),
@@ -177,6 +180,7 @@ class _CreateSeriesScreenState extends ConsumerState<CreateSeriesScreen> {
                         .toList();
                     if (options.isEmpty) return const SizedBox.shrink();
                     return DropdownButtonFormField<String?>(
+                      style: AppTheme.fieldText,
                       isExpanded: true,
                       key: ValueKey('modality-${_service!.id}'),
                       initialValue: _modalityId,
@@ -221,6 +225,7 @@ class _CreateSeriesScreenState extends ConsumerState<CreateSeriesScreen> {
                       .where((s) => s.roles.contains(Role.instructor))
                       .toList();
                   return DropdownButtonFormField<String?>(
+                    style: AppTheme.fieldText,
                     isExpanded: true,
                     initialValue: _instructorId,
                     decoration: const InputDecoration(
@@ -240,6 +245,7 @@ class _CreateSeriesScreenState extends ConsumerState<CreateSeriesScreen> {
               const SizedBox(height: 16),
               if (_recurring) ...[
                 DropdownButtonFormField<int>(
+                  style: AppTheme.fieldText,
                   isExpanded: true,
                   initialValue: _dayOfWeek,
                   decoration: const InputDecoration(labelText: 'Dia da semana'),
@@ -349,7 +355,7 @@ class _CreateSeriesScreenState extends ConsumerState<CreateSeriesScreen> {
                 ),
                 Text(
                   _recurring
-                      ? 'Ficam marcados automaticamente em CADA semana gerada.'
+                      ? 'Ficam inscritos automaticamente todas as semanas.'
                       : 'Ficam marcados já nesta sessão.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
@@ -533,9 +539,9 @@ class _CreateSeriesScreenState extends ConsumerState<CreateSeriesScreen> {
           SnackBar(
             content: Text(
               generated
-                  ? 'Série criada — as próximas ocorrências já foram geradas.'
-                  : 'Série criada, mas não foi possível gerar as ocorrências '
-                      'agora. Abre-a e usa "Gerar agora".',
+                  ? 'Criada. As próximas aulas já estão no horário.'
+                  : 'Criada, mas as aulas ainda não estão no horário. Abre-a e '
+                      'toca em "Criar próximas".',
             ),
           ),
         );
@@ -927,7 +933,7 @@ class _EligibleMembersPicker extends ConsumerWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            'Já pré-atribuíste $capacity membro(s) — é a capacidade máxima.',
+                            'Já escolheste ${plural(capacity, 'pessoa', 'pessoas')} — é a capacidade máxima.',
                           ),
                         ),
                       );

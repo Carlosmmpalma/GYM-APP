@@ -30,7 +30,7 @@ const inputSchema = z.object({
  * `admin.messaging()`, que não tem equivalente client-side.
  */
 export const sendNotification = onCall(async (request) => {
-  const caller = requireManagerOrInstructor(request);
+  const caller = await requireManagerOrInstructor(request);
   // é a função com potencial de spam mais direto — chega ao
   // telemóvel de toda a gente
   await enforceRateLimit({

@@ -42,7 +42,7 @@ export const sendSessionReminders = onSchedule(
  * forma de testar isto localmente (e de o Gestor forçar um envio).
  */
 export const sendSessionRemindersNow = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   return sendSessionRemindersForTenant({
     tenantRef: getFirestore().collection('tenants').doc(caller.tenantId),
   });

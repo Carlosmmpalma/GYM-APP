@@ -1,7 +1,9 @@
+import { tenantTimeZone } from './timeZone';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { notifyMembers, describeOccurrence } from './notifications';
 import { resolveEligibility, runBookingTransaction } from './bookingLogic';
+import { encontrarSobreposicao } from './overlap';
 
 /**
  * Fase 11 — lista de espera de uma sessão cheia.
@@ -55,11 +57,32 @@ export async function promoteFromWaitlist(params: {
   const promoted: string[] = [];
 
   try {
-    const occurrenceSnap = await occurrenceRef.get();
+    const [occurrenceSnap, queue] = await Promise.all([
+      occurrenceRef.get(),
+      // Por ordem de chegada. Percorre-se em vez de levar só o primeiro:
+      // quem estava na fila pode ter perdido a elegibilidade entretanto
+      // (plano acabou, foi cancelado), e nesse caso passa ao seguinte em
+      // vez de o lugar ficar por preencher.
+      //
+      // A fila inteira, sem `limit`: quem já gastou a semana fica à
+      // espera (ver abaixo), e bastava haver onze assim à frente para
+      // ninguém chegar a ver quem vinha a seguir.
+      occurrenceRef.collection('waitlist').orderBy('joinedAt').get(),
+    ]);
     if (!occurrenceSnap.exists) return { promotedMemberIds: promoted };
     if ((occurrenceSnap.get('status') as string) !== 'scheduled') {
       return { promotedMemberIds: promoted };
     }
+
+    // Aula que já começou: tirar da lista quem faltou ontem punha quem
+    // esperava numa aula passada, e gastava-lhe uma sessão da semana.
+    const startAt = (
+      occurrenceSnap.get('startAt') as FirebaseFirestore.Timestamp
+    ).toDate();
+    if (startAt <= new Date()) return { promotedMemberIds: promoted };
+    const endAt = (
+      occurrenceSnap.get('endAt') as FirebaseFirestore.Timestamp | undefined
+    )?.toDate();
 
     const capacity = (occurrenceSnap.get('capacity') as number) ?? 0;
     const active = (occurrenceSnap.get('activeBookingCount') as number) ?? 0;
@@ -71,15 +94,12 @@ export async function promoteFromWaitlist(params: {
     const serviceId = occurrenceSnap.get('serviceId') as string | undefined;
     if (!serviceId) return { promotedMemberIds: promoted };
 
-    // Por ordem de chegada. Percorre-se em vez de levar só o primeiro:
-    // quem estava na fila pode ter perdido a elegibilidade entretanto
-    // (plano acabou, foi cancelado), e nesse caso passa ao seguinte em
-    // vez de o lugar ficar por preencher.
-    const queue = await occurrenceRef
-      .collection('waitlist')
-      .orderBy('joinedAt')
-      .limit(room + 10)
-      .get();
+    // O caso normal: cancelar uma aula sem ninguém à espera. Quem
+    // cancelou está à espera desta resposta, e não há mais nada a fazer
+    // — a não ser que o total guardado na sessão tenha ficado para trás.
+    if (queue.empty && !occurrenceSnap.get('waitlistCount')) {
+      return { promotedMemberIds: promoted };
+    }
 
     for (const entry of queue.docs) {
       const memberId = entry.id;
@@ -95,12 +115,24 @@ export async function promoteFromWaitlist(params: {
         continue;
       }
 
-      const startAt = (
-        occurrenceSnap.get('startAt') as FirebaseFirestore.Timestamp
-      ).toDate();
-
+      let result;
       try {
-        await runBookingTransaction(firestore, {
+        // A mesma regra de marcar à mão. Enquanto esperava, pode ter
+        // marcado outra aula para esta hora — fica na fila, porque ainda
+        // a pode cancelar.
+        if (
+          endAt &&
+          (await encontrarSobreposicao(firestore, tenantRef, {
+            memberId,
+            inicio: startAt,
+            fim: endAt,
+            excluirOccurrenceId: occurrenceId,
+          }))
+        ) {
+          continue;
+        }
+
+        result = await runBookingTransaction(firestore, {
           tenantRef,
           occurrenceRef,
           bookingRef: occurrenceRef.collection('bookings').doc(memberId),
@@ -112,10 +144,30 @@ export async function promoteFromWaitlist(params: {
           eligibility,
         });
       } catch (error) {
-        // Ficou cheia outra vez, ou o membro já lá estava. Não é erro
-        // nosso — desiste e deixa o lugar para o próximo cancelamento.
+        // Contenção ou falha do Firestore. Não é erro nosso — desiste e
+        // deixa o lugar para o próximo cancelamento.
         break;
       }
+
+      // `runBookingTransaction` NÃO lança quando recusa: devolve o
+      // motivo. Este resultado era ignorado, e quem já tivesse gasto o
+      // limite semanal saía da fila e recebia "Entraste na aula!" sem
+      // ter marcação nenhuma — e o lugar ficava vazio, porque dava por
+      // feita uma promoção que não aconteceu.
+      if (result.kind === 'usage-limit') {
+        // Fica na fila e passa-se ao seguinte. Ao contrário de perder o
+        // plano (acima), isto desfaz-se: basta cancelar outra aula dessa
+        // semana para voltar a ter direito ao próximo lugar que vagar.
+        continue;
+      }
+      if (result.kind === 'already-booked') {
+        // Já lá está (marcado pelo estúdio, por exemplo). Sai da fila,
+        // sem aviso: não aconteceu nada de novo.
+        await entry.ref.delete().catch(() => undefined);
+        continue;
+      }
+      // Encheu outra vez, ou a sessão foi cancelada entretanto.
+      if (result.kind !== 'booked') break;
 
       await entry.ref.delete().catch(() => undefined);
 
@@ -123,9 +175,8 @@ export async function promoteFromWaitlist(params: {
         tenantRef,
         [memberId],
         'Entraste na aula!',
-        `Vagou um lugar na sessão de ${describeOccurrence(startAt)} e a tua ` +
-          'marcação foi feita automaticamente. Se já não puderes vir, ' +
-          'cancela na app.',
+        `Vagou um lugar na aula de ${describeOccurrence(startAt, await tenantTimeZone(tenantRef))} e já estás ` +
+          'inscrito. Se não puderes vir, cancela na app.',
       );
 
       promoted.push(memberId);

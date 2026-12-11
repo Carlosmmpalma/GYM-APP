@@ -107,20 +107,6 @@ class _FakeSubscriptionRepository implements SubscriptionRepository {
   }
 
   @override
-  Future<bool> isEligibleForService({
-    required String memberId,
-    required String serviceId,
-  }) async =>
-      throw UnimplementedError('Não usado neste ecrã.');
-
-  @override
-  Future<String?> getGrantingPlanId({
-    required String memberId,
-    required String serviceId,
-  }) async =>
-      null;
-
-  @override
   Stream<Set<String>> watchEligibleMemberIds(String serviceId) =>
       const Stream.empty();
 
@@ -308,7 +294,7 @@ void main() {
 
     // O campo de preço só aparece depois de escolher, pré-preenchido
     // com o preço de tabela (agreedPrice vs currentPrice).
-    expect(find.text('30.00'), findsOneWidget);
+    expect(find.text('30,00'), findsOneWidget);
 
     await tester.tap(find.text('Atribuir plano'));
     await tester.pumpAndSettle();

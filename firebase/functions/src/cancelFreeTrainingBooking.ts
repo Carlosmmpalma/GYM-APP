@@ -25,15 +25,7 @@ const inputSchema = z.object({
  * testado sem necessidade.
  */
 export const cancelFreeTrainingBooking = onCall(async (request) => {
-  const caller = requireAuthenticated(request);
-  // mesmo raciocínio de createBooking
-  await enforceRateLimit({
-    uid: caller.uid,
-    operation: 'cancelFreeTrainingBooking',
-    maxCalls: 30,
-    windowSeconds: 60,
-  });
-
+  const caller = await requireAuthenticated(request);
   const { weekId, slotId, memberId } = parseInput(inputSchema, request.data);
 
   if (memberId !== caller.uid) {
@@ -49,13 +41,22 @@ export const cancelFreeTrainingBooking = onCall(async (request) => {
     .doc(slotId);
   const bookingRef = slotRef.collection('bookings').doc(memberId);
 
-  const policySnap = await tenantRef.collection('config').doc('bookingPolicy').get();
+  // Ao mesmo tempo que o limite de chamadas — ver `createBooking.ts`.
+  const [, policySnap] = await Promise.all([
+    // mesmo raciocínio de createBooking
+    enforceRateLimit({
+      uid: caller.uid,
+      operation: 'cancelFreeTrainingBooking',
+      maxCalls: 30,
+      windowSeconds: 60,
+    }),
+    tenantRef.collection('config').doc('bookingPolicy').get(),
+  ]);
   const minNoticeHours =
     (policySnap.data()?.minCancellationNoticeHours as number | undefined) ?? 0;
 
   const result = await firestore.runTransaction(async (tx) => {
-    const bookingSnap = await tx.get(bookingRef);
-    const slotSnap = await tx.get(slotRef);
+    const [bookingSnap, slotSnap] = await tx.getAll(bookingRef, slotRef);
 
     if (!bookingSnap.exists || bookingSnap.data()?.status !== 'booked') {
       return { found: false, usageRefunded: false };

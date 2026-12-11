@@ -9,6 +9,7 @@
 // primeiro da fila fica com o lugar automaticamente — e as recusas que o
 // tornam seguro.
 
+import { isoWeekKey } from '../functions/src/lib/isoWeek';
 import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import {
@@ -27,7 +28,7 @@ import {
   httpsCallable,
   type Functions,
 } from 'firebase/functions';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const PROJECT_ID = 'demo-gym-saas-dev';
 const TENANT_ID = 'tenant_waitlist_test';
@@ -334,6 +335,159 @@ describe('Promoção automática ao vagar um lugar', () => {
         )
         .get();
       expect(booking.get('source')).toBe('waitlist');
+    }, 30_000);
+});
+
+describe('Promoção de quem já gastou o limite semanal', () => {
+  const PLANO_LIMITADO = 'plan_wl_limitado';
+
+  /** O PRIMEIRO passa a ter um plano de uma aula por semana, já gasta. */
+  beforeEach(async () => {
+    await adminFirestore
+      .doc(`tenants/${TENANT_ID}/plans/${PLANO_LIMITADO}`)
+      .set({ name: '1x semana', active: true });
+    await adminFirestore
+      .doc(`tenants/${TENANT_ID}/plans/${PLANO_LIMITADO}/services/${SERVICE_ID}`)
+      .set({ enabled: true, usage: { type: 'limited', limit: 1, period: 'week' } });
+    await adminFirestore
+      .doc(`tenants/${TENANT_ID}/subscriptions/sub_${PRIMEIRO}`)
+      .update({ planId: PLANO_LIMITADO });
+    const occurrence = await adminFirestore
+      .doc(`tenants/${TENANT_ID}/sessionOccurrences/${OCCURRENCE_ID}`)
+      .get();
+    const period = isoWeekKey((occurrence.get('startAt') as Timestamp).toDate());
+    await adminFirestore
+      .doc(`tenants/${TENANT_ID}/usage/${PRIMEIRO}_${SERVICE_ID}_${period}`)
+      .set({ memberId: PRIMEIRO, serviceId: SERVICE_ID, period, used: 1 });
+
+    for (const uid of [PRIMEIRO, SEGUNDO]) {
+      await httpsCallable(fns[uid], 'joinWaitlist')({
+        occurrenceId: OCCURRENCE_ID,
+        memberId: uid,
+      });
+    }
+  });
+
+  afterEach(async () => {
+    await adminFirestore
+      .doc(`tenants/${TENANT_ID}/subscriptions/sub_${PRIMEIRO}`)
+      .update({ planId: PLAN_ID });
+  });
+
+  it('o lugar passa ao seguinte, e ninguém é avisado de uma aula que não tem',
+    async () => {
+      // Antes: o PRIMEIRO saía da fila e recebia "Entraste na aula!" sem
+      // marcação nenhuma, e o lugar ficava vazio com o SEGUNDO à espera.
+      const result = await httpsCallable(fns[OCUPANTE], 'cancelBooking')({
+        occurrenceId: OCCURRENCE_ID,
+        memberId: OCUPANTE,
+      });
+
+      expect(
+        (result.data as { promotedFromWaitlist: boolean }).promotedFromWaitlist,
+      ).toBe(true);
+      expect(await bookingStatus(SEGUNDO)).toBe('booked');
+      expect(await bookingStatus(PRIMEIRO)).toBeNull();
+      // Continua na fila: se cancelar outra aula da semana, volta a poder.
+      expect(await waitlistIds()).toEqual([PRIMEIRO]);
+    }, 30_000);
+
+  it('muita gente sem sessões à frente não tapa quem vem a seguir',
+    async () => {
+      const fila = adminFirestore.collection(
+        `tenants/${TENANT_ID}/sessionOccurrences/${OCCURRENCE_ID}/waitlist`,
+      );
+      const occurrence = await adminFirestore
+        .doc(`tenants/${TENANT_ID}/sessionOccurrences/${OCCURRENCE_ID}`)
+        .get();
+      const period = isoWeekKey(
+        (occurrence.get('startAt') as Timestamp).toDate(),
+      );
+      const batch = adminFirestore.batch();
+      const extras = Array.from({ length: 12 }, (_, i) => `wl_extra_${i}`);
+      extras.forEach((uid, i) => {
+        batch.set(adminFirestore.doc(`tenants/${TENANT_ID}/subscriptions/sub_${uid}`), {
+          memberId: uid,
+          planId: PLANO_LIMITADO,
+          status: 'active',
+          activeServiceIds: [SERVICE_ID],
+        });
+        batch.set(
+          adminFirestore.doc(
+            `tenants/${TENANT_ID}/usage/${uid}_${SERVICE_ID}_${period}`,
+          ),
+          { memberId: uid, serviceId: SERVICE_ID, period, used: 1 },
+        );
+        batch.set(fila.doc(uid), {
+          memberId: uid,
+          joinedAt: Timestamp.fromMillis(1000 + i),
+          position: i + 1,
+        });
+      });
+      await batch.commit();
+
+      await httpsCallable(fns[OCUPANTE], 'cancelBooking')({
+        occurrenceId: OCCURRENCE_ID,
+        memberId: OCUPANTE,
+      });
+
+      expect(await bookingStatus(SEGUNDO)).toBe('booked');
+    }, 60_000);
+});
+
+describe('Promoção que não deve acontecer', () => {
+  const base = `tenants/${TENANT_ID}/sessionOccurrences`;
+
+  it('um cancelamento depois de a aula começar não chama ninguém',
+    async () => {
+      // Tirar da lista quem faltou ontem punha quem esperava numa aula
+      // que já tinha acontecido — e gastava-lhe a sessão da semana.
+      await httpsCallable(fns[PRIMEIRO], 'joinWaitlist')({
+        occurrenceId: OCCURRENCE_ID,
+        memberId: PRIMEIRO,
+      });
+      await adminFirestore
+        .doc(`${base}/${OCCURRENCE_ID}`)
+        .update({ startAt: Timestamp.fromMillis(Date.now() - 3600_000) });
+
+      await httpsCallable(fns[OCUPANTE], 'cancelBooking')({
+        occurrenceId: OCCURRENCE_ID,
+        memberId: OCUPANTE,
+      });
+
+      expect(await bookingStatus(PRIMEIRO)).toBeNull();
+    }, 30_000);
+
+  it('quem entretanto marcou outra aula à mesma hora não fica em duas',
+    async () => {
+      for (const uid of [PRIMEIRO, SEGUNDO]) {
+        await httpsCallable(fns[uid], 'joinWaitlist')({
+          occurrenceId: OCCURRENCE_ID,
+          memberId: uid,
+        });
+      }
+      const cheia = await adminFirestore.doc(`${base}/${OCCURRENCE_ID}`).get();
+      await adminFirestore.doc(`${base}/occ_mesma_hora`).set({
+        ...cheia.data(),
+        capacity: 5,
+        activeBookingCount: 0,
+        waitlistCount: 0,
+      });
+      await httpsCallable(fns[PRIMEIRO], 'createBooking')({
+        occurrenceId: 'occ_mesma_hora',
+        memberId: PRIMEIRO,
+      });
+
+      await httpsCallable(fns[OCUPANTE], 'cancelBooking')({
+        occurrenceId: OCCURRENCE_ID,
+        memberId: OCUPANTE,
+      });
+      await adminFirestore.recursiveDelete(
+        adminFirestore.doc(`${base}/occ_mesma_hora`),
+      );
+
+      expect(await bookingStatus(PRIMEIRO)).toBeNull();
+      expect(await bookingStatus(SEGUNDO)).toBe('booked');
     }, 30_000);
 });
 

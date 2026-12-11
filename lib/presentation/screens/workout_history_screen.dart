@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/utils/load_format.dart';
 import '../../application/providers/training_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -11,6 +12,7 @@ import '../widgets/design_system.dart';
 import '../widgets/catalogue_delete.dart';
 import '../../application/providers/tenant_context_providers.dart';
 import '../../core/utils/firebase_error_text.dart';
+import '../../core/utils/text_format.dart';
 
 final _dateFormat = DateFormat("d 'de' MMMM", 'pt_PT');
 final _timeFormat = DateFormat('HH:mm', 'pt_PT');
@@ -200,7 +202,7 @@ class _HistorySummary extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${(volume / 1000).toStringAsFixed(1)} t',
+                  Text('${formatDecimal(volume / 1000)} t',
                       style: AppTheme.display(fontSize: 22)),
                   const Text('volume total',
                       style: TextStyle(color: AppColors.mute, fontSize: 10)),
@@ -213,7 +215,7 @@ class _HistorySummary extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    daysSince == 0 ? 'hoje' : '$daysSince d',
+                    daysSince == 0 ? 'hoje' : plural(daysSince, 'dia', 'dias'),
                     style: AppTheme.display(fontSize: 22),
                   ),
                   const Text('desde o último',
@@ -251,7 +253,7 @@ class _SessionCard extends ConsumerWidget {
 
     final duration = session.duration;
     final summary = [
-      '${session.sets.length} série(s)',
+      plural(session.sets.length, 'série', 'séries'),
       if (session.totalVolume > 0)
         '${session.totalVolume.toStringAsFixed(0)} kg de volume',
       if (duration != null) '${duration.inMinutes} min',
@@ -315,17 +317,18 @@ class _SessionCard extends ConsumerWidget {
                     Expanded(
                       flex: 2,
                       child: Text(
-                        exercisesById[exerciseId]?.name ?? exerciseId,
+                        exercisesById[exerciseId]?.name ?? 'Exercício',
                         style: const TextStyle(fontSize: 12),
                       ),
                     ),
+                    const SizedBox(width: 12),
                     Expanded(
                       flex: 3,
                       child: Text(
                         session
                             .setsFor(exerciseId)
                             .map((s) => s.load != null
-                                ? '${s.load!.toStringAsFixed(0)}×${s.reps}'
+                                ? '${formatLoad(s.load!)}×${s.reps}'
                                 : '${s.reps}')
                             .join('  ·  '),
                         style: const TextStyle(
@@ -360,8 +363,9 @@ class _SessionCard extends ConsumerWidget {
     final confirmed = await confirmDestructiveAction(
       context,
       title: 'Eliminar este treino?',
-      consequence: '${session.sets.length} série(s) registadas '
-          'desaparecem, e com elas as cargas que este treino acrescentou '
+      consequence:
+          '${session.sets.length == 1 ? 'A série registada desaparece' : 'As ${session.sets.length} séries registadas desaparecem'}, '
+          'e com elas as cargas que este treino acrescentou '
           'ao histórico. As estatísticas do aluno passam a contar sem '
           'ele.',
       confirmLabel: 'Eliminar treino',

@@ -3,9 +3,8 @@ import '../domain/entities/subscription.dart';
 /// Fase 3 (guia-desenvolvimento.md) — Repository Pattern (Platform
 /// Foundation §12).
 abstract class SubscriptionRepository {
-  /// UC06/07/08/09 — fonte usada pela query de elegibilidade
-  /// (`is_eligible_for_service_use_case.dart`) e pelo ecrã "Minhas
-  /// marcações" no futuro (mostrar o plano do membro).
+  /// As subscrições do membro: que serviços pode marcar, e com que
+  /// limite. É só para MOSTRAR — quem autoriza é `createBooking`.
   Stream<List<Subscription>> watchMemberSubscriptions(String memberId);
 
   /// Cria a subscription via Cloud Function `createSubscription` — ver
@@ -31,27 +30,6 @@ abstract class SubscriptionRepository {
     required String planId,
     required double agreedPrice,
     required String currency,
-  });
-
-  /// UC06/07/08/09 — "este membro pode reservar este serviço?" Usada
-  /// por [BookSessionUseCase] para bloquear a marcação antes de sequer
-  /// tentar a transação de booking, e pelo futuro picker de atribuição
-  /// manual (UC08-A/17/19, Fase 5+).
-  Future<bool> isEligibleForService({
-    required String memberId,
-    required String serviceId,
-  });
-
-  /// Fase 4 story 7 — só para MOSTRAR a barra "X/Y sessões esta
-  /// semana" (`book_training_screen.dart`); a autoridade sobre
-  /// elegibilidade/limite continua a ser sempre a Cloud Function
-  /// `createBooking`, que faz esta mesma pesquisa outra vez do lado do
-  /// servidor. Devolve o `planId` da subscription ativa que dá acesso
-  /// a [serviceId], ou `null` se não houver nenhuma (Domain Model v1
-  /// §15 garante que nunca há mais do que uma).
-  Future<String?> getGrantingPlanId({
-    required String memberId,
-    required String serviceId,
   });
 
   /// Fase 5 (UC08-A fechado) — TODOS os memberIds com uma subscription

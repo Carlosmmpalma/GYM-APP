@@ -43,5 +43,10 @@ abstract class StorageRepository {
 
   Future<String> getDownloadUrl(String path);
 
+  /// Descarrega para um ficheiro local. Não existe na web.
+  Future<void> downloadToFile(String path, String localPath);
+
+  Future<String?> getContentType(String path);
+
   Future<void> deleteFile(String path);
 }

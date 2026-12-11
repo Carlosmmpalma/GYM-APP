@@ -19,8 +19,9 @@ abstract class ExerciseRepository {
   /// O `whereIn` do Firestore aceita 30 valores, por isso a
   /// implementação parte em blocos. Um plano com mais de 30 exercícios
   /// distintos é raro; quando acontece, são duas leituras em vez de
-  /// uma, e continua a ser menos do que a biblioteca toda.
-  Future<List<Exercise>> getExercisesByIds(Set<String> ids);
+  /// uma, e continua a ser menos do que a biblioteca toda. Cada bloco
+  /// emite assim que chega, sem esperar pelos outros.
+  Stream<List<Exercise>> watchExercisesByIds(Set<String> ids);
 
   Future<String> createExercise({
     required String name,

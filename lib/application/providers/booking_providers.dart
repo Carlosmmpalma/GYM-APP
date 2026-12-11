@@ -136,10 +136,7 @@ final subscriptionRepositoryProvider = Provider<SubscriptionRepository>((ref) {
 });
 
 final bookSessionUseCaseProvider = Provider<BookSessionUseCase>((ref) {
-  return BookSessionUseCase(
-    ref.watch(bookingRepositoryProvider),
-    ref.watch(subscriptionRepositoryProvider),
-  );
+  return BookSessionUseCase(ref.watch(bookingRepositoryProvider));
 });
 
 final cancelBookingUseCaseProvider = Provider<CancelBookingUseCase>((ref) {

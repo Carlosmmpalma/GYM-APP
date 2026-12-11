@@ -7,7 +7,7 @@ import '../domain/entities/usage_rule.dart';
 abstract class PlanRepository {
   Stream<List<Plan>> watchPlans();
 
-  Future<List<PlanService>> getPlanServices(String planId);
+  Stream<List<PlanService>> watchPlanServices(String planId);
 
   /// Devolve o id do documento criado.
   Future<String> createPlan({

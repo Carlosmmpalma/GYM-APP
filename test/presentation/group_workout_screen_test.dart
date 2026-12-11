@@ -191,7 +191,7 @@ void main() {
         // O ecrã pede só os exercícios do plano do aluno, não a
         // biblioteca inteira.
         exercisesByIdsProvider.overrideWith(
-          (ref, key) async => {_exercise.id: _exercise},
+          (ref, key) => Stream.value({_exercise.id: _exercise}),
         ),
         trainingPlanProvider.overrideWith(
           (ref, memberId) => Stream.value(plan),

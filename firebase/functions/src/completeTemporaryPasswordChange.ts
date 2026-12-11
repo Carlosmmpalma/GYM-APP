@@ -57,7 +57,7 @@ const inputSchema = z.object({
  * sem nada a lembrá-la disso.
  */
 export const completeTemporaryPasswordChange = onCall(async (request) => {
-  const caller = requireAuthenticated(request);
+  const caller = await requireAuthenticated(request);
   const { newPassword } = parseInput(inputSchema, request.data);
 
   // Trocar a password é operação de uma vez por sessão, não de repetir.

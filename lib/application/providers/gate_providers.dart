@@ -6,10 +6,18 @@ import 'tenant_context_providers.dart';
 
 /// Que ecrã o [AuthGate] deve mostrar.
 ///
-/// A ordem das constantes é a ordem de precedência: quem tem password
-/// temporária vai lá ter antes de tudo, e o bloqueio por mensalidade é o
+/// A ordem das constantes é a ordem de precedência: quem foi desligado da
+/// equipa não passa daí, quem tem password temporária vai lá ter antes do
+/// resto, e o bloqueio por mensalidade é o
 /// último a decidir.
-enum GateScreen { login, forcePasswordChange, consent, blocked, home }
+enum GateScreen {
+  login,
+  deactivated,
+  forcePasswordChange,
+  consent,
+  blocked,
+  home,
+}
 
 /// O resultado de uma verificação — ou o erro dela, sem rebentar.
 ///
@@ -69,12 +77,17 @@ final gateScreenProvider = FutureProvider.autoDispose<GateScreen>((ref) async {
   final appUser = await ref.watch(currentAppUserProvider.future);
   if (appUser == null) return GateScreen.login;
 
-  // As três arrancam aqui, juntas. O `await` só vem a seguir.
-  final (temporaria, consentimento, mensalidade) = await (
+  // As quatro arrancam aqui, juntas. O `await` só vem a seguir.
+  final (desativada, temporaria, consentimento, mensalidade) = await (
+    _semRebentar(ref.watch(isDeactivatedProvider.future)),
     _semRebentar(ref.watch(hasTemporaryPasswordProvider.future)),
     _semRebentar(ref.watch(needsConsentProvider.future)),
     _semRebentar(ref.watch(isBlockedForOverduePaymentProvider.future)),
   ).wait;
+
+  // Um erro aqui não fecha a porta: quem decide o acesso é o servidor, e
+  // isto só escolhe que explicação se mostra.
+  if (desativada.valor == true) return GateScreen.deactivated;
 
   if (temporaria.erro != null) throw temporaria.erro!;
   if (temporaria.valor == true) return GateScreen.forcePasswordChange;

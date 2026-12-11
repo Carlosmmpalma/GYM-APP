@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_ZONE } from './timeZone';
 import { getMessaging } from 'firebase-admin/messaging';
 
 /**
@@ -53,21 +54,31 @@ export async function notifyMembers(
 }
 
 /**
- * Descrição curta de uma sessão para o corpo da notificação
- * automática — só DIA/MÊS, deliberadamente **sem horas**.
+ * "sábado, 12/12, às 19:00" — o dia e a hora de uma aula, para o corpo
+ * das notificações.
  *
- * O runtime das Functions não sabe o fuso do dispositivo do aluno e
- * não há biblioteca de timezone nas dependências (mesma limitação já
- * assinalada em `lib/isoWeek.ts`, onde é inofensiva porque só afeta a
- * fronteira da semana). Aqui NÃO seria inofensiva: `Europe/Lisbon` é
- * UTC+1 no horário de verão, por isso imprimir a hora em UTC dava uma
- * notificação com a hora ERRADA metade do ano — pior do que não a ter.
- * O dia/mês mantém-se correto para qualquer sessão em horário normal
- * de ginásio (06:00-22:00 locais nunca saltam de dia com um desvio de
- * 1h), e a hora exata está no ecrã da app, a um toque de distância.
+ * Dizia só "12/12", por não haver como saber a hora local. Há: o `Intl`
+ * do Node traz os fusos (ver `timeZone.ts`). A hora é a do ESTÚDIO, que
+ * é onde a aula acontece, e não a do telemóvel de quem lê. Sem ela,
+ * quem tem duas aulas no mesmo dia não sabia qual tinha sido cancelada.
  */
-export function describeOccurrence(startAt: Date): string {
-  const dd = startAt.getUTCDate().toString().padStart(2, '0');
-  const mm = (startAt.getUTCMonth() + 1).toString().padStart(2, '0');
-  return `${dd}/${mm}`;
+export function describeOccurrence(
+  startAt: Date,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): string {
+  const parts = new Intl.DateTimeFormat('pt-PT', {
+    timeZone,
+    hourCycle: 'h23',
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(startAt);
+  const value = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return (
+    `${value('weekday')}, ${value('day')}/${value('month')}, ` +
+    `às ${value('hour')}:${value('minute')}`
+  );
 }

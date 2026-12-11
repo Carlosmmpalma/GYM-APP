@@ -45,7 +45,7 @@ const inputSchema = z.object({
  * como contas separadas até este caso aparecer num use case).
  */
 export const createStaff = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
   // staff é criado às unidades, nunca em lote
   await enforceRateLimit({
     uid: caller.uid,

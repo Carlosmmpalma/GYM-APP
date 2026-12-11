@@ -46,7 +46,7 @@ type MemberOutcome =
  * esta ação ficar mais restrita que as vizinhas na mesma tela.
  */
 export const assignMembersToOccurrence = onCall(async (request) => {
-  const caller = requireManagerOrInstructor(request);
+  const caller = await requireManagerOrInstructor(request);
 
   const { occurrenceId, memberIds, isExtra } = parseInput(inputSchema, request.data);
 

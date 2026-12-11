@@ -32,7 +32,7 @@ const inputSchema = z.object({
  * exatamente 7 dias, nasce `suggested`.
  */
 export const suggestFreeTrainingSchedule = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
 
   const { weekStart, serviceId } = parseInput(inputSchema, request.data);
 

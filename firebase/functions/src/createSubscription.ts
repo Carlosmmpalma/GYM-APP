@@ -60,7 +60,7 @@ const inputSchema = z.object({
  * Só um Gestor do próprio tenant pode chamar isto (requireManager).
  */
 export const createSubscription = onCall(async (request) => {
-  const caller = requireManager(request);
+  const caller = await requireManager(request);
 
   const { memberId, planId, agreedPrice, currency } = parseInput(inputSchema, request.data);
 
@@ -69,13 +69,13 @@ export const createSubscription = onCall(async (request) => {
 
   const memberSnap = await tenantRef.collection('members').doc(memberId).get();
   if (!memberSnap.exists) {
-    throw new HttpsError('not-found', 'Membro não encontrado neste tenant.');
+    throw new HttpsError('not-found', 'Este aluno já não existe.');
   }
 
   const planRef = tenantRef.collection('plans').doc(planId);
   const planSnap = await planRef.get();
   if (!planSnap.exists) {
-    throw new HttpsError('not-found', 'Plano não encontrado neste tenant.');
+    throw new HttpsError('not-found', 'Este plano já não existe.');
   }
   if (planSnap.data()?.active === false) {
     throw new HttpsError('failed-precondition', 'Este plano já não está ativo.');

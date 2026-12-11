@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/utils/text_format.dart';
+
 /// A que aulas se aplica uma atribuição numa série recorrente.
 enum AssignScope {
   /// Só a aula daquele dia.
@@ -71,17 +73,18 @@ String resumoDaAtribuicaoNaSerie({
   required int occurrences,
 }) {
   if (occurrences == 0) {
-    return 'Marcado nas semanas futuras. Ainda não há aulas geradas — '
+    return 'Marcado nas semanas futuras. Ainda não há aulas criadas — '
         'aparecem assim que forem criadas.';
   }
   if (totalSkipped == 0) {
-    return 'Marcado em $totalAssigned aula(s), e nas semanas que vierem.';
+    return 'Marcado em ${plural(totalAssigned, 'aula', 'aulas')}, e nas '
+        'semanas que vierem.';
   }
   if (totalAssigned == 0) {
     return 'Não foi possível marcar em nenhuma das $occurrences aulas '
         '(sem vaga, sem plano ativo ou limite semanal atingido). Fica na '
         'lista da série para as semanas que vierem.';
   }
-  return 'Marcado em $totalAssigned aula(s). Em $totalSkipped não deu '
+  return 'Marcado em ${plural(totalAssigned, 'aula', 'aulas')}. Em $totalSkipped não deu '
       '(sem vaga ou limite semanal). Fica na lista para as semanas que vierem.';
 }
