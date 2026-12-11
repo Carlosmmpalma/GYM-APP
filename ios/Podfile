@@ -1,0 +1,58 @@
+# É o modelo do Flutter, com duas diferenças: a versão mínima abaixo e o
+# último passo do `post_install`. Está no repositório porque, sem ele, o
+# Flutter cria um Podfile novo em cada build e isto perde-se.
+#
+# A versão mínima tem de ser a mesma do `Runner.xcodeproj`.
+IOS_MINIMO = '15.0'
+platform :ios, IOS_MINIMO
+
+# CocoaPods analytics sends network stats synchronously affecting flutter build latency.
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "#{generated_xcode_build_settings_path} must exist. If you're running pod install manually, make sure flutter pub get is executed first"
+  end
+
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    matches = line.match(/FLUTTER_ROOT\=(.*)/)
+    return matches[1].strip if matches
+  end
+  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}. Try deleting Generated.xcconfig, then run flutter pub get"
+end
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+
+flutter_ios_podfile_setup
+
+target 'Runner' do
+  use_frameworks!
+
+  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+  target 'RunnerTests' do
+    inherit! :search_paths
+  end
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_ios_build_settings(target)
+
+    # Cada pod declara o seu mínimo, e muitos ainda dizem 9.0 ou 11.0. Até
+    # ao Xcode 26 era um aviso; o Xcode 27 só aceita de 15.0 para cima e
+    # recusa construir. Foi assim que a build 14 falhou.
+    target.build_configurations.each do |config|
+      minimo = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+      if minimo && Gem::Version.new(minimo) < Gem::Version.new(IOS_MINIMO)
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = IOS_MINIMO
+      end
+    end
+  end
+end

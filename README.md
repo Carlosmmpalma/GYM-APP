@@ -8127,6 +8127,14 @@ a Play Store e a App Store não divergirem. As imagens em `store/play` e
 `store/apple` são ecrãs da 1.0.5 com dados de demonstração, com um título por
 cima. As duas primeiras da Play eram fotografias do WhatsApp do ecrã de login.
 
+### O `ios/Podfile` está no repositório por causa do Xcode 27
+
+O Codemagic usa sempre o Xcode mais recente. Com o 27, a build 14 falhou ao
+fim de segundos: ele só aceita pods com versão mínima de iOS 15.0 para cima,
+e vários ainda declaram 9.0 ou 11.0. O [`ios/Podfile`](ios/Podfile) sobe-os
+todos para 15.0, que já era o mínimo da app. Não deixa de fora nenhum
+telemóvel que a app aceitasse antes.
+
 ### O que NÃO está resolvido nem verificado
 
 * **A primeira vez que cada pessoa abre um vídeo** continua dependente
